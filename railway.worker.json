@@ -5,7 +5,7 @@
         "dockerfilePath": "Dockerfile"
     },
     "deploy": {
-        "startCommand": "worker",
+        "startCommand": "entrypoint worker",
         "restartPolicyType": "ALWAYS",
         "numReplicas": 1
     }
