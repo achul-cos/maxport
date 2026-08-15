@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\Recaptcha;
+use App\Services\ExportSessionFinalizer;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,6 +17,8 @@ use Illuminate\View\View;
 
 class RegisteredUserController extends Controller
 {
+    public function __construct(private readonly ExportSessionFinalizer $finalizer) {}
+
     /**
      * Display the registration view.
      */
@@ -34,6 +38,7 @@ class RegisteredUserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
+            'g-recaptcha-response' => [new Recaptcha],
         ]);
 
         $user = User::create([
@@ -45,6 +50,12 @@ class RegisteredUserController extends Controller
         event(new Registered($user));
 
         Auth::login($user);
+
+        // Signed up right after finishing the guest quiz? Skip the dashboard
+        // and take them straight to their result.
+        if ($claimed = $this->finalizer->claimPending($user)) {
+            return redirect()->route('products.show', $claimed);
+        }
 
         return redirect(route('dashboard', absolute: false));
     }

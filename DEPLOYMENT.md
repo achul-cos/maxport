@@ -4,12 +4,11 @@
 
 Stack: Laravel 13 · PHP 8.4 · MySQL 8.4 · Tailwind CSS 3 (Vite) · nginx + php-fpm.
 
-| Skenario                             | Status         | Bagian |
-| ------------------------------------ | -------------- | ------ |
-| Lokal tanpa Docker                   | pengembangan   | §3     |
-| Docker lokal / staging               | pengembangan   | §4     |
-| **VPS + Traefik**                    | **plan utama** | §5     |
-| **Railway**                          | **plan B**     | §6     |
+| Skenario                | Status         | Bagian |
+| ------------------------ | -------------- | ------ |
+| Lokal tanpa Docker       | pengembangan   | §3     |
+| Docker lokal / staging   | pengembangan   | §4     |
+| **Railway**              | **produksi**   | §5     |
 
 ---
 
@@ -25,9 +24,9 @@ Satu image, beberapa peran. Peran dipilih lewat argumen `command`:
 | `setup`     | Tunggu DB → migrasi → `storage:link` → cache config/route/view      |
 | `artisan …` | Menjalankan perintah artisan apa pun                                |
 
-Pada Docker Compose, `setup` berjalan sekali sampai selesai; `app`, `worker`,
-dan `scheduler` menunggunya lewat `depends_on: service_completed_successfully`.
-Pada Railway tidak ada service `setup` terpisah, jadi migrasi dijalankan saat
+Pada Docker Compose lokal, `setup` berjalan sekali sampai selesai; `app` dan
+`worker` menunggunya lewat `depends_on: service_completed_successfully`.
+Railway tidak punya service `setup` terpisah, jadi migrasi dijalankan saat
 start dengan `RUN_MIGRATIONS_ON_START=true`.
 
 Build image bertahap:
@@ -107,178 +106,27 @@ docker compose down -v    # hentikan + hapus volume database
 
 ---
 
-## 5. Plan A — VPS + Traefik
+## 5. Produksi — Railway
 
-Rencana produksi utama. Spesifikasi minimum: 2 vCPU, 2 GB RAM, 20 GB disk,
-Ubuntu 22.04/24.04.
-
-### 5.1 Menyiapkan Server
-
-```bash
-# Docker Engine + Compose plugin
-curl -fsSL https://get.docker.com | sh
-sudo usermod -aG docker "$USER" && newgrp docker
-
-# Firewall — hanya SSH dan HTTP/HTTPS
-sudo ufw allow OpenSSH
-sudo ufw allow 80/tcp
-sudo ufw allow 443/tcp
-sudo ufw enable
-```
-
-Arahkan DNS `A` (dan `AAAA` bila ada IPv6) untuk domain Anda ke IP server,
-lalu pastikan sudah propagasi: `dig +short maxport.example.com`.
-
-### 5.2 Menjalankan Traefik (sekali per server)
-
-Stack referensi tersedia di [deploy/traefik/docker-compose.yml](deploy/traefik/docker-compose.yml):
-
-```bash
-docker network create traefik-network
-
-cd deploy/traefik
-mkdir -p letsencrypt && touch letsencrypt/acme.json && chmod 600 letsencrypt/acme.json
-ACME_EMAIL=you@example.com docker compose up -d
-docker compose logs -f traefik
-```
-
-Stack ini sudah mengaktifkan redirect global HTTP → HTTPS pada entrypoint `web`,
-dan certresolver ACME bernama `letsencrypt`.
-
-> Sudah punya Traefik sendiri? Lewati langkah ini, dan sesuaikan
-> `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINTS`, `TRAEFIK_CERT_RESOLVER` di
-> `.env.production`. Kalau Traefik Anda **tidak** melakukan redirect global,
-> aktifkan router HTTP yang dikomentari di `docker-compose.prod.yml`.
-
-### 5.3 Deploy MAXPORT
-
-```bash
-sudo mkdir -p /opt/maxport && sudo chown "$USER" /opt/maxport
-git clone <repo-url> /opt/maxport && cd /opt/maxport
-
-cp .env.production.example .env.production
-chmod 600 .env.production
-```
-
-Isi di `.env.production`:
-
-| Variabel                                   | Contoh                          |
-| ------------------------------------------ | ------------------------------- |
-| `APP_KEY`                                  | hasil `key:generate --show`     |
-| `APP_URL`                                  | `https://maxport.example.com`   |
-| `APP_DOMAIN`                               | `maxport.example.com`           |
-| `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`       | password kuat, bukan default    |
-| `SESSION_DOMAIN`                           | `.example.com`                  |
-| `SESSION_SECURE_COOKIE`                    | `true`                          |
-
-Lalu jalankan:
-
-```bash
-docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml logs -f setup app
-```
-
-### 5.4 Verifikasi
-
-```bash
-# Health check dari dalam container
-docker compose -f docker-compose.prod.yml exec app curl -fsS http://127.0.0.1:8080/up
-
-# Dari luar — harus 200 dan sertifikat valid
-curl -I https://maxport.example.com
-
-# HTTP harus redirect 301 ke HTTPS
-curl -I http://maxport.example.com
-```
-
-### 5.5 Label Traefik yang Dipakai
-
-Pada service `app` di `docker-compose.prod.yml`:
-
-* `maxport-app` — router HTTPS pada entrypoint `websecure`, TLS via certresolver.
-* `maxport-secure-headers` — HSTS, `nosniff`, `frameDeny`, referrer policy.
-* `traefik.http.services.maxport-app.loadbalancer.server.port: "8080"` — port
-  **internal** container. Compose produksi tidak mempublikasikan port apa pun ke host.
-
-Laravel mempercayai header `X-Forwarded-*` lewat `trustProxies` di
-[bootstrap/app.php](bootstrap/app.php) sehingga URL yang dihasilkan tetap `https`.
-Perketat dengan `TRUSTED_PROXIES=<subnet-docker>` bila tidak ingin memakai `*`.
-
-### 5.6 Update Versi
-
-```bash
-cd /opt/maxport
-git pull
-docker compose -f docker-compose.prod.yml up -d --build
-```
-
-`setup` otomatis menjalankan migrasi dan membangun ulang cache sebelum `app`
-versi baru dijalankan.
-
-Rollback:
-
-```bash
-git checkout <commit-sebelumnya>
-docker compose -f docker-compose.prod.yml up -d --build
-```
-
-> Migrasi tidak ikut di-rollback. Untuk turun versi skema:
-> `docker compose -f docker-compose.prod.yml run --rm app artisan migrate:rollback --step=1`
-
-### 5.7 Backup Database
-
-```bash
-# Backup
-docker compose -f docker-compose.prod.yml exec -T mysql \
-    mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction maxport_db \
-    | gzip > backup-$(date +%F).sql.gz
-
-# Restore
-gunzip < backup-2026-08-15.sql.gz | docker compose -f docker-compose.prod.yml exec -T mysql \
-    mysql -u root -p"$MYSQL_ROOT_PASSWORD" maxport_db
-```
-
-Otomatiskan lewat cron:
-
-```bash
-0 2 * * * cd /opt/maxport && docker compose -f docker-compose.prod.yml exec -T mysql mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction maxport_db | gzip > /opt/backups/maxport-$(date +\%F).sql.gz
-```
-
-### 5.8 MySQL di Luar Stack
-
-Kalau database dikelola stack lain: hapus service `mysql` dari
-`docker-compose.prod.yml`, set `DB_HOST` ke host database di `.env.production`,
-hapus baris `environment: DB_HOST: mysql` pada service `app`/`worker`/`scheduler`/`setup`,
-lalu gabungkan ke network database tersebut:
-
-```yaml
-networks:
-  internal:
-    external: true
-    name: ${EXTERNAL_DB_NETWORK:-mysql-stack_default}
-```
-
----
-
-## 6. Plan B — Railway
-
-Dipakai bila VPS belum siap atau untuk demo cepat. Railway membangun dari
-`Dockerfile` yang sama, jadi tidak ada image terpisah yang perlu dirawat.
+Railway membangun langsung dari `Dockerfile` di root repo, jadi tidak ada
+image atau pipeline terpisah yang perlu dirawat.
 
 Berkas konfigurasi: [railway.json](railway.json) (service web) dan
 [railway.worker.json](railway.worker.json) (service worker, opsional).
+Referensi variabel environment lengkap: [.env.railway.example](.env.railway.example).
 
-### 6.1 Menyiapkan Project
+### 5.1 Menyiapkan Project
 
 1. Buat project baru di Railway, pilih **Deploy from GitHub repo**.
 2. Railway membaca `railway.json` → builder `DOCKERFILE`, start command `web`,
    healthcheck `/up`.
 3. Tambahkan **MySQL** dari menu *+ New → Database → MySQL*.
 
-### 6.2 Variabel Environment
+### 5.2 Variabel Environment
 
-Pada service web, isi variabel berikut. Nilai database memakai *variable
-reference* Railway agar otomatis mengikuti service MySQL:
+Buka **Service web → Variables → Raw Editor**, lalu tempel isi
+[.env.railway.example](.env.railway.example) dan isi setiap nilai kosong.
+Ringkasannya:
 
 ```
 APP_NAME=MAXPORT
@@ -310,15 +158,25 @@ TRUSTED_PROXIES=*
 RUN_MIGRATIONS_ON_START=true
 ```
 
+Ditambah, sesuai fitur yang aktif:
+
+| Fitur                        | Variabel                                                        |
+| ----------------------------- | ----------------------------------------------------------------- |
+| Login Google (opsional)       | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` — tombol "Google" hanya tampil bila `GOOGLE_CLIENT_ID` diisi |
+| reCAPTCHA v2 di login/register (opsional) | `CAPTCHA_SITE_KEY`, `CAPTCHA_SECRET_KEY` — widget hanya tampil bila `CAPTCHA_SITE_KEY` diisi |
+| Product Screening / compliance engine | `COMPLIANCE_ENGINE` (`backend_ai` default, offline, hanya USB-C Cable · `gemini` · `anthropic`), plus `GEMINI_API_KEY`/`ANTHROPIC_API_KEY` bila dipakai |
+| Email                         | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD`, dst. |
+
 Catatan penting:
 
 * **`RUN_MIGRATIONS_ON_START=true`** — Railway tidak punya service `setup`
   terpisah, jadi migrasi dijalankan saat container start.
 * **`PORT`** diisi Railway secara otomatis; entrypoint menyesuaikan port
   nginx dari variabel itu. Jangan set manual.
-* **`SESSION_DOMAIN` dikosongkan** pada domain `*.up.railway.app`.
+* **`SESSION_DOMAIN` dikosongkan** pada domain `*.up.railway.app` — mengisinya
+  dengan domain yang salah adalah penyebab paling umum `419 Page Expired`.
 
-### 6.3 Deploy
+### 5.3 Deploy
 
 ```bash
 npm i -g @railway/cli
@@ -328,15 +186,24 @@ railway up
 railway logs
 ```
 
-Atau cukup `git push` bila repo sudah tersambung — Railway build otomatis.
+Atau cukup `git push` bila repo sudah tersambung — Railway build otomatis
+setiap push ke branch yang di-deploy.
 
-Setelah deploy, buka **Settings → Networking → Generate Domain**, lalu perbarui
-`APP_URL` bila memakai custom domain.
+Setelah deploy pertama, buka **Settings → Networking → Generate Domain**, lalu
+pastikan `APP_URL` memakai domain itu (atau custom domain bila dipasang).
 
-### 6.4 Worker (opsional)
+### 5.4 Verifikasi
 
-Antrean baru diperlukan kalau ada job berat (mis. analisis dokumen). Bila belum,
-service web saja sudah cukup.
+```bash
+railway logs
+curl -I https://<domain-railway-anda>/up   # harus 200
+```
+
+### 5.5 Worker (opsional)
+
+Antrean baru diperlukan kalau ada job berat (mis. analisis dokumen). Belum ada
+job seperti itu di kode saat ini — service web saja sudah cukup sampai
+dibutuhkan.
 
 1. *+ New → GitHub Repo* (repo yang sama) → beri nama `maxport-worker`.
 2. **Settings → Config-as-code**: isi `railway.worker.json`.
@@ -344,18 +211,37 @@ service web saja sudah cukup.
    `RUN_MIGRATIONS_ON_START` (biarkan `false`/kosong agar migrasi tidak
    berjalan dua kali).
 
-### 6.5 Batasan Railway
+### 5.6 Update Versi & Rollback
+
+Deploy baru berjalan otomatis tiap `git push` (atau `railway up` manual).
+Migrasi baru ikut jalan lewat `RUN_MIGRATIONS_ON_START` sebelum service web
+yang baru menerima trafik.
+
+Rollback: **Deployments → pilih deployment sebelumnya → Redeploy** di
+dashboard Railway, atau `git revert` lalu push. Migrasi skema tidak ikut
+di-rollback otomatis — turunkan manual dengan
+`railway run php artisan migrate:rollback --step=1` bila perlu.
+
+### 5.7 Backup Database
+
+Database MySQL Railway tidak punya backup otomatis di paket dasar —
+jadwalkan sendiri, mis. lewat GitHub Actions cron yang menjalankan:
+
+```bash
+railway run mysqldump -h "$MYSQLHOST" -P "$MYSQLPORT" -u "$MYSQLUSER" -p"$MYSQLPASSWORD" \
+    --single-transaction "$MYSQLDATABASE" | gzip > backup-$(date +%F).sql.gz
+```
+
+### 5.8 Batasan Railway
 
 * Filesystem container **ephemeral** — file di `storage/app` hilang tiap
   redeploy. Pakai Railway Volume (mount ke `/app/storage/app`) atau S3
   bila nanti ada unggahan dokumen.
-* Biaya mengikuti pemakaian; database MySQL Railway tidak punya backup otomatis
-  di paket dasar — jadwalkan `mysqldump` sendiri.
-* Untuk produksi jangka panjang, tetap pindah ke VPS (§5).
+* Biaya mengikuti pemakaian (compute + database).
 
 ---
 
-## 7. Login Google (opsional)
+## 6. Login Google (opsional)
 
 Tombol "Google" pada halaman login/daftar **hanya muncul** kalau
 `GOOGLE_CLIENT_ID` terisi.
@@ -363,43 +249,36 @@ Tombol "Google" pada halaman login/daftar **hanya muncul** kalau
 1. Buat OAuth Client ID (tipe *Web application*) di Google Cloud Console.
 2. Authorized redirect URI: `https://<domain-anda>/auth/google/callback`
 3. Isi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`.
-4. Restart service.
+4. Redeploy / restart service.
 
 Akun yang dibuat lewat Google tidak punya kata sandi lokal; halaman pengaturan
 mengarahkan pengguna ke alur "Lupa kata sandi" untuk membuatnya.
 
 ---
 
-## 8. Troubleshooting
+## 7. Troubleshooting
 
 | Gejala                                       | Penyebab & solusi                                                                                    |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `FATAL: APP_KEY belum diisi`                 | Generate lalu isi `APP_KEY`.                                                                           |
-| `FATAL: database tidak merespons`            | Service MySQL belum sehat atau `DB_HOST` salah. Cek log MySQL.                                         |
-| Traefik 404                                  | `APP_DOMAIN` tidak cocok, atau container tidak di network Traefik. Cek `traefik.docker.network`.        |
-| Sertifikat TLS tidak terbit                  | DNS belum mengarah ke server, port 80 tertutup, atau nama certresolver salah.                           |
+| `FATAL: database tidak merespons`            | Service MySQL belum sehat atau `DB_HOST` salah. Cek log MySQL / variable reference `${{MySQL.MYSQLHOST}}`. |
 | Halaman tampil tanpa CSS                     | Stage `assets` gagal build. Pastikan `public/build/manifest.json` ada di image.                          |
-| Redirect loop / URL jadi `http://`           | Header proxy tidak dipercaya. Cek `TRUSTED_PROXIES` dan `APP_URL` (`https://`).                          |
-| `419 Page Expired` setelah login             | `SESSION_DOMAIN` salah, atau `SESSION_SECURE_COOKIE=true` diakses lewat HTTP.                             |
+| Redirect loop / URL jadi `http://`           | Header proxy tidak dipercaya. Cek `TRUSTED_PROXIES=*` dan `APP_URL` (`https://`).                          |
+| `419 Page Expired` setelah login             | `SESSION_DOMAIN` salah (harus kosong di `*.up.railway.app`), atau `SESSION_SECURE_COOKIE=true` diakses lewat HTTP. |
 | Railway healthcheck gagal                    | Umumnya migrasi gagal saat start. Cek `railway logs`; pastikan variabel `DB_*` benar.                     |
 
 Melihat log:
 
 ```bash
-# VPS
-docker compose -f docker-compose.prod.yml logs -f app
-docker compose -f docker-compose.prod.yml exec app tail -f storage/logs/laravel.log
-
-# Railway
 railway logs
 ```
 
 ---
 
-## 9. Catatan Keamanan
+## 8. Catatan Keamanan
 
 * `APP_DEBUG=false` dan `APP_ENV=production` — sudah default di image.
-* `.env.production` dan `.env.docker` masuk `.gitignore`; jangan pernah di-commit.
-* Ganti semua password contoh (`change-me`, `root-change-me`) sebelum deploy.
-* Compose produksi tidak mempublikasikan port apa pun ke host — semua trafik lewat Traefik.
-* Socket Docker di-mount **read-only** pada stack Traefik.
+* `.env.docker` dan `.env.railway` masuk `.gitignore`; jangan pernah di-commit
+  versi terisinya.
+* Ganti semua password contoh (`change-me`, `root-change-me`) di
+  `.env.docker.example` sebelum dipakai di luar mesin lokal.

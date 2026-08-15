@@ -41,15 +41,25 @@ apply_listen_port() {
 }
 
 wait_for_database() {
-    local host="${DB_HOST:-mysql}"
+    # Fallback 127.0.0.1 sengaja disamakan dengan default Laravel sendiri
+    # (config/database.php) — supaya pengecekan ini tidak pernah "berhasil"
+    # terhadap host yang berbeda dari yang benar-benar dipakai Eloquent.
+    # Docker Compose (docker-compose.yml/.prod.yml) selalu mengisi DB_HOST
+    # eksplisit ke "mysql"; di Railway, DB_HOST wajib diisi lewat variable
+    # reference (mis. ${{MySQL.MYSQLHOST}}).
+    local host="${DB_HOST:-127.0.0.1}"
     local port="${DB_PORT:-3306}"
     local attempts="${DB_WAIT_ATTEMPTS:-60}"
+
+    if [ -z "${DB_HOST:-}" ]; then
+        log "PERINGATAN: DB_HOST tidak diisi, memakai fallback 127.0.0.1 — kemungkinan besar salah di luar localhost."
+    fi
 
     log "Menunggu database di ${host}:${port} ..."
 
     for i in $(seq 1 "$attempts"); do
         if php -r '
-            $host = getenv("DB_HOST") ?: "mysql";
+            $host = getenv("DB_HOST") ?: "127.0.0.1";
             $port = getenv("DB_PORT") ?: "3306";
             $conn = @fsockopen($host, (int) $port, $errno, $errstr, 2);
             exit($conn ? 0 : 1);
@@ -85,7 +95,7 @@ run_setup() {
     fi
 
     if [ "${SETUP_RUN_SEED:-false}" = "true" ]; then
-        log "Menjalankan seeder ..."
+        log "Menjalankan seeder demo ..."
         php artisan db:seed --force
     fi
 

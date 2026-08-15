@@ -30,6 +30,7 @@
         'arrow-right' => '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
         'trending-up' => '<path d="m3.5 16.5 5.5-5.5 3.5 3.5 6-6"/><path d="M14 8.5h4.5V13"/>',
         'chevron-down' => '<path d="m6 9.5 6 6 6-6"/>',
+        'check' => '<path d="M4.5 12.5 9 17l10.5-10.5"/>',
     ];
 @endphp
 

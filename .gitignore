@@ -3,7 +3,7 @@
 .env
 .env.backup
 .env.docker
-.env.production
+.env.railway
 .phpactor.json
 .phpunit.result.cache
 /.codex

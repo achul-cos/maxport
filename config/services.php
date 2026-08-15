@@ -45,4 +45,30 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI', '/auth/google/callback'),
     ],
 
+    /*
+    | reCAPTCHA v2 (checkbox) untuk form login & register. Sama seperti
+    | Google login, widget-nya hanya tampil & divalidasi ketika SITE_KEY
+    | sudah diisi — jadi lokal/CI tetap bisa jalan tanpa key.
+    */
+    'recaptcha' => [
+        'site_key' => env('CAPTCHA_SITE_KEY'),
+        'secret_key' => env('CAPTCHA_SECRET_KEY'),
+    ],
+
+    /*
+    | Only used when COMPLIANCE_ENGINE=anthropic (see config/compliance.php).
+    */
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5'),
+    ],
+
+    /*
+    | Only used when COMPLIANCE_ENGINE=gemini (see config/compliance.php).
+    */
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-3.6-flash'),
+    ],
+
 ];

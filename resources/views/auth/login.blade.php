@@ -56,6 +56,8 @@
             <span class="text-sm text-ink-muted">Remember this device for 30 days</span>
         </label>
 
+        <x-recaptcha />
+
         <x-primary-button class="btn-block !mt-7">Sign In</x-primary-button>
     </form>
 

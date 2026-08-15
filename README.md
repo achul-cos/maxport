@@ -291,7 +291,7 @@ Pengguna tetap perlu melakukan verifikasi terhadap regulasi dan persyaratan terb
 | Database | MySQL 8                                               |
 | Frontend | Blade + Tailwind CSS 3 + Alpine.js (Vite)             |
 | Auth     | Laravel Breeze (Blade) + Socialite (Google, opsional) |
-| Deploy   | Plan A: VPS + Docker + Traefik · Plan B: Railway      |
+| Deploy   | Railway (Docker build)                                |
 
 ### Menjalankan Secara Lokal
 
@@ -300,13 +300,99 @@ composer install && npm install
 cp .env.example .env && php artisan key:generate
 
 mysql -u root -p -e "CREATE DATABASE maxport_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-php artisan migrate
+php artisan migrate --seed   # --seed hanya membuat user demo; kuisioner Product Screening dibaca langsung dari backend-ai/, tidak perlu diseed
 
 npm run dev          # terminal 1
 php artisan serve    # terminal 2 → http://localhost:8000
 ```
 
 Jalankan test: `php artisan test`
+
+### Product Screening (backend AI)
+
+Alur "New Export" (Products → Questionnaire → Results) disimpan di database,
+bukan cuma di client, dan kuisionernya tampil **satu pertanyaan per layar**.
+
+Hari ini, screening yang benar-benar nyata hanya tersedia untuk **satu
+kombinasi**: kategori *Insulated Wires/Cables* → material **USB-C Cable** —
+persis cakupan yang dimiliki dataset & rule engine tim AI Engineer
+([backend-ai/](backend-ai/)). Setiap kategori/material lain ditandai jujur
+sebagai **"Coming Soon"** di UI (lihat `ProductScreeningController::CATEGORIES`
+/ `MATERIALS`) — bukan fallback yang berpura-pura punya kuisioner.
+
+* **`export_sessions`** — satu baris per sesi screening: kategori, material,
+  kuisioner yang di-snapshot, jawaban pengguna (bisa parsial), dan hasil
+  klasifikasi akhir. Status `in_progress` atau `completed`.
+* **Resumable** — jawaban di-autosave tiap kali pengguna menjawab satu
+  pertanyaan (`PATCH /products/{session}/progress`, dipanggil via `fetch()`
+  dari Alpine). Keluar aplikasi dan kembali lagi → buka sesi yang sama dari
+  **History**, kuisioner otomatis lanjut dari pertanyaan pertama yang belum
+  dijawab. Sesi yang sudah `completed` tetap bisa dilihat hasilnya kapan pun.
+* **`BackendAiDataset`** — baca langsung file JSON di
+  [backend-ai/usb-c-cable-dataset/](backend-ai/usb-c-cable-dataset/)
+  (pertanyaan klarifikasi, aturan klasifikasi, aturan Lartas Indonesia,
+  aturan impor Singapura, daftar sumber resmi) — **tidak** diduplikasi ke
+  tabel database sendiri, jadi tidak pernah ada risiko drift antara dataset
+  tim AI Engineer dan yang ditampilkan MAXPORT. Di-cache 5 menit
+  (`Cache::remember`), bukan disimpan permanen.
+* **Format jawaban mengikuti persis skema dataset** — bukan dipaksa jadi
+  pilihan tetap. `answer_type` di
+  [02_clarification_questions.json](backend-ai/usb-c-cable-dataset/02_clarification_questions.json)
+  dipetakan apa adanya ke input di UI: `boolean` (Ya/Tidak), `enum` (dropdown
+  dari `options` yang disediakan), `text` (bebas diketik), `number`/`integer`
+  (input angka, dengan satuan bila ada), dan `boolean_plus_text` (kombinasi
+  Ya/Tidak + penjelasan bebas — dipakai untuk pertanyaan seperti
+  "Apakah kabel ini untuk telekomunikasi? Jelaskan...").
+* **Pertanyaan bersyarat (`trigger`)** — beberapa pertanyaan hanya muncul
+  bila pertanyaan sebelumnya dijawab dengan cara tertentu, mis.
+  `"voltage_rating_v <= 1000"`. `TriggerEvaluator` (PHP,
+  [app/Services/Compliance/TriggerEvaluator.php](app/Services/Compliance/TriggerEvaluator.php))
+  dan salinan JS-nya di
+  [products/show.blade.php](resources/views/products/show.blade.php)
+  mem-parsing grammar `attribute op value` yang sama persis — hanya klausa
+  yang benar-benar bisa di-parsing yang dipakai sebagai gerbang skip;
+  `trigger` naratif ("shipment setup", "classification remains ambiguous")
+  tidak coba ditebak dan pertanyaannya selalu ditampilkan.
+* **`App\Contracts\ComplianceEngine`** — sumber pertanyaan kuisioner
+  (`generateQuestionnaire()`) serta hasil klasifikasi (`evaluate()`). Tiga
+  implementasi, dipilih lewat `COMPLIANCE_ENGINE`:
+  * `BackendAiComplianceEngine` (default, `backend_ai`) — baca dari
+    `BackendAiDataset` di atas, port langsung dari logika
+    `backend-ai/app/classifier.py` (heading 8544 → subheading 8544.42 →
+    8-digit HS berdasarkan material isolasi + diameter inti). Hasilnya
+    adalah **kandidat klasifikasi HS**, bukan keputusan pabean resmi — lihat
+    disclaimer di halaman hasil. Untuk kombinasi kategori/material selain
+    USB-C Cable, melempar `ScreeningNotAvailableException` alih-alih
+    berpura-pura punya jawaban. Ini yang dipakai test suite & demo tanpa
+    koneksi internet.
+  * `GeminiComplianceEngine` (`gemini`) — memanggil Google Gemini
+    (Interactions API, structured output via `response_format`). Butuh
+    `GEMINI_API_KEY`.
+  * `AnthropicComplianceEngine` (`anthropic`) — memanggil Anthropic Messages
+    API (tool-use, output terstruktur). Butuh `ANTHROPIC_API_KEY`.
+  * Implementasi aktif di-bind lewat `AppServiceProvider` berdasarkan
+    `config('compliance.driver')` — controller dan view tidak tahu (dan
+    tidak perlu tahu) driver mana yang sedang jalan.
+* **Testing backend AI** — `BackendAiDatasetTest` &
+  `BackendAiComplianceEngineTest`
+  ([tests/Feature/Services/](tests/Feature/Services/)) membaca file dataset
+  *asli* (bukan fixture) dan menguji setiap cabang `classify()`/`nextSteps()`;
+  `TriggerEvaluatorTest` ([tests/Unit/Services/](tests/Unit/Services/))
+  menguji grammar `trigger` termasuk memastikan setiap trigger naratif nyata
+  dari dataset memang tidak bisa di-parsing. `GeminiComplianceEngineTest` dan
+  `AnthropicComplianceEngineTest` diuji dengan `Http::fake()`: respons
+  sukses, API key kosong, HTTP non-2xx, respons tanpa payload yang
+  diharapkan, dan connection error — semua tanpa memanggil API sungguhan.
+
+> **Catatan status Gemini:** API key yang diberikan valid (lolos autentikasi),
+> tapi Google telah memigrasikan endpoint publik ke "Interactions API"
+> (`v1beta2/interactions`) yang perilisannya berada di luar cakupan
+> pengetahuan model ini — panggilan langsung ke endpoint tersebut belum
+> berhasil diverifikasi end-to-end dari lingkungan development ini.
+> `GeminiComplianceEngine` sudah mengikuti kontrak resmi dari dokumentasi
+> Google dan lolos seluruh test (mock), tapi sebaiknya divalidasi ulang
+> dengan referensi kode Python yang sudah terbukti jalan dari AI Engineer
+> tim sebelum dipakai sebagai driver produksi.
 
 ### Design System
 
@@ -370,12 +456,9 @@ npm run logo
 
 ### Deployment
 
-Lihat [DEPLOYMENT.md](DEPLOYMENT.md):
-
-* **Plan A (utama)** — VPS + Docker Compose di belakang Traefik, TLS otomatis.
-  Stack Traefik referensi ada di [deploy/traefik/](deploy/traefik/).
-* **Plan B (cadangan)** — Railway, memakai `Dockerfile` yang sama
-  ([railway.json](railway.json)).
+Lihat [DEPLOYMENT.md](DEPLOYMENT.md). Produksi berjalan di **Railway**,
+membangun langsung dari `Dockerfile` yang sama dengan yang dipakai lokal
+([railway.json](railway.json), [railway.worker.json](railway.worker.json)).
 
 ---
 
