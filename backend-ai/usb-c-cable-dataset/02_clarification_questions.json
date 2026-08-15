@@ -1,0 +1,122 @@
+[
+  {
+    "id": "Q001",
+    "stage": "classification",
+    "attribute": "connector_present",
+    "question": "Apakah kabel memiliki konektor pada salah satu atau kedua ujungnya?",
+    "answer_type": "boolean",
+    "trigger": "product_type identified as insulated cable",
+    "priority": 1,
+    "reason": "Membedakan cabang konduktor dengan konektor pada heading 8544.",
+    "source_ids": ["SRC-ID-BTKI"]
+  },
+  {
+    "id": "Q002",
+    "stage": "classification",
+    "attribute": "connector_type",
+    "question": "Apa jenis konektor pada masing-masing ujung kabel?",
+    "answer_type": "text",
+    "trigger": "connector_present == true",
+    "priority": 2,
+    "reason": "Membantu mendeskripsikan barang secara spesifik.",
+    "source_ids": ["SRC-ID-BTKI"]
+  },
+  {
+    "id": "Q003",
+    "stage": "classification",
+    "attribute": "voltage_rating_v",
+    "question": "Berapa rating tegangan maksimum kabel tersebut?",
+    "answer_type": "number",
+    "unit": "V",
+    "trigger": "connector_present == true",
+    "priority": 3,
+    "reason": "Struktur 8544.42 menggunakan batas voltase dan memiliki percabangan tertentu pada voltase rendah.",
+    "source_ids": ["SRC-ID-BTKI"]
+  },
+  {
+    "id": "Q004",
+    "stage": "classification",
+    "attribute": "telecommunication_use",
+    "question": "Apakah kabel ini termasuk jenis yang digunakan untuk telekomunikasi? Jelaskan fungsi kabel dan perangkat yang dihubungkannya.",
+    "answer_type": "boolean_plus_text",
+    "trigger": "voltage_rating_v <= 1000",
+    "priority": 4,
+    "reason": "Beberapa subheading kabel memiliki karakteristik penggunaan untuk telekomunikasi.",
+    "source_ids": ["SRC-ID-BTKI"]
+  },
+  {
+    "id": "Q005",
+    "stage": "classification",
+    "attribute": "insulation_material",
+    "question": "Material isolasi atau jaket kabel tersebut apa?",
+    "answer_type": "enum",
+    "options": [
+      "plastic",
+      "rubber",
+      "paper",
+      "other",
+      "unknown"
+    ],
+    "trigger": "classification branch requires insulation information",
+    "priority": 5,
+    "reason": "Beberapa subheading membedakan kabel berdasarkan material isolasi.",
+    "source_ids": ["SRC-ID-BTKI"]
+  },
+  {
+    "id": "Q006",
+    "stage": "classification",
+    "attribute": "core_diameter_mm",
+    "question": "Berapa diameter inti konduktor kabel tersebut dalam milimeter?",
+    "answer_type": "number",
+    "unit": "mm",
+    "trigger": "plastic-insulated branch requiring core diameter",
+    "priority": 6,
+    "reason": "Beberapa subheading membedakan diameter inti konduktor.",
+    "source_ids": ["SRC-ID-BTKI"]
+  },
+  {
+    "id": "Q007",
+    "stage": "classification",
+    "attribute": "flat_cable",
+    "question": "Apakah kabel berbentuk flat atau ribbon/data cable pipih?",
+    "answer_type": "boolean",
+    "trigger": "classification remains ambiguous",
+    "priority": 7,
+    "reason": "Digunakan sebagai atribut klarifikasi apabila struktur barang mengarah ke cabang kabel data pipih.",
+    "source_ids": ["SRC-ID-BTKI"]
+  },
+  {
+    "id": "Q008",
+    "stage": "compliance",
+    "attribute": "intended_use",
+    "question": "Untuk apa kabel tersebut digunakan dan perangkat apa yang akan dihubungkannya?",
+    "answer_type": "text",
+    "trigger": "before Indonesian export restriction lookup",
+    "priority": 8,
+    "reason": "Beberapa ketentuan Lartas menggunakan ruang lingkup barang yang sangat spesifik.",
+    "source_ids": ["SRC-ID-LARTAS"]
+  },
+  {
+    "id": "Q009",
+    "stage": "shipment",
+    "attribute": "quantity_pcs",
+    "question": "Berapa jumlah kabel yang akan dikirim?",
+    "answer_type": "integer",
+    "trigger": "shipment setup",
+    "priority": 9,
+    "reason": "Data pengiriman/deklarasi.",
+    "source_ids": []
+  },
+  {
+    "id": "Q010",
+    "stage": "shipment",
+    "attribute": "gross_weight_kg",
+    "question": "Berapa berat kotor seluruh kiriman?",
+    "answer_type": "number",
+    "unit": "kg",
+    "trigger": "shipment setup",
+    "priority": 10,
+    "reason": "Data pengiriman/deklarasi.",
+    "source_ids": []
+  }
+]
