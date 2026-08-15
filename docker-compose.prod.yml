@@ -1,0 +1,151 @@
+# ---------------------------------------------------------------------------
+# MAXPORT — stack produksi di belakang Traefik.
+#
+# Prasyarat di server:
+#   * Traefik sudah berjalan dan punya entrypoint `websecure` + certresolver.
+#   * Network Traefik sudah ada:  docker network create traefik-network
+#
+#   cp .env.production.example .env.production   (lalu isi nilainya)
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# TLS ditangani Traefik; container hanya melayani HTTP di port 8080.
+# ---------------------------------------------------------------------------
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE}
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --innodb-buffer-pool-size=256M
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", 'mysqladmin ping -h 127.0.0.1 -u root -p"$${MYSQL_ROOT_PASSWORD}" --silent']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    networks:
+      - internal
+
+  setup:
+    build:
+      context: .
+    restart: "no"
+    env_file:
+      - .env.production
+    environment:
+      DB_HOST: mysql
+    command: ["setup"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - storage_app:/app/storage/app
+    networks:
+      - internal
+
+  app:
+    build:
+      context: .
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      DB_HOST: mysql
+    command: ["web"]
+    volumes:
+      - storage_app:/app/storage/app
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    networks:
+      - internal
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik-network}
+
+      # Router HTTPS
+      traefik.http.routers.maxport-app.rule: Host(`${APP_DOMAIN}`)
+      traefik.http.routers.maxport-app.entrypoints: ${TRAEFIK_ENTRYPOINTS:-websecure}
+      traefik.http.routers.maxport-app.tls: "true"
+      traefik.http.routers.maxport-app.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:-letsencrypt}
+      traefik.http.routers.maxport-app.middlewares: maxport-secure-headers@docker
+
+      # Redirect HTTP → HTTPS ditangani di level entrypoint Traefik
+      # (lihat deploy/traefik/docker-compose.yml). Kalau Traefik Anda tidak
+      # melakukannya, aktifkan router tambahan berikut:
+      #
+      #   traefik.http.routers.maxport-app-http.rule: Host(`${APP_DOMAIN}`)
+      #   traefik.http.routers.maxport-app-http.entrypoints: web
+      #   traefik.http.routers.maxport-app-http.middlewares: maxport-https-redirect@docker
+      #   traefik.http.middlewares.maxport-https-redirect.redirectscheme.scheme: https
+      #   traefik.http.middlewares.maxport-https-redirect.redirectscheme.permanent: "true"
+
+      traefik.http.middlewares.maxport-secure-headers.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.maxport-secure-headers.headers.stsIncludeSubdomains: "true"
+      traefik.http.middlewares.maxport-secure-headers.headers.contentTypeNosniff: "true"
+      traefik.http.middlewares.maxport-secure-headers.headers.frameDeny: "true"
+      traefik.http.middlewares.maxport-secure-headers.headers.referrerPolicy: strict-origin-when-cross-origin
+
+      traefik.http.services.maxport-app.loadbalancer.server.port: "8080"
+
+  worker:
+    build:
+      context: .
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      DB_HOST: mysql
+    command: ["worker"]
+    volumes:
+      - storage_app:/app/storage/app
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      disable: true
+    networks:
+      - internal
+
+  scheduler:
+    build:
+      context: .
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      DB_HOST: mysql
+    command: ["scheduler"]
+    volumes:
+      - storage_app:/app/storage/app
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      disable: true
+    networks:
+      - internal
+
+volumes:
+  mysql_data:
+  storage_app:
+
+networks:
+  internal:
+    driver: bridge
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik-network}

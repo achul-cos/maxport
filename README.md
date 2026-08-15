@@ -1,11 +1,14 @@
+<img src="public/logo/maxport-lockup-tagline.png" alt="MAXPORT" height="72">
 
-# MATRIX
+# MAXPORT
 
-> **Export Readiness Assistant for Indonesian Entrepreneurs**
+> **Maximize Your Export, Minimize The Risk**
 
-MATRIX adalah aplikasi asistensi ekspor yang ditujukan untuk **entrepreneur dan eksportir pemula di Indonesia** yang ingin mengekspor produk elektronik ke **Singapura**.
+*Export Readiness Assistant for Indonesian Entrepreneurs*
 
-MATRIX membantu pengguna memahami apakah spesifikasi produk mereka telah memenuhi persyaratan ekspor, sekaligus memberikan informasi mengenai dokumen yang perlu dipersiapkan sebelum melakukan proses ekspor.
+MAXPORT adalah aplikasi asistensi ekspor yang ditujukan untuk **entrepreneur dan eksportir pemula di Indonesia** yang ingin mengekspor produk elektronik ke **Singapura**.
+
+MAXPORT membantu pengguna memahami apakah spesifikasi produk mereka telah memenuhi persyaratan ekspor, sekaligus memberikan informasi mengenai dokumen yang perlu dipersiapkan sebelum melakukan proses ekspor.
 
 ---
 
@@ -30,15 +33,15 @@ Beberapa permasalahan yang sering dihadapi antara lain:
 
 ## Solution
 
-**MATRIX hadir sebagai asisten ekspor untuk membantu eksportir pemula melakukan persiapan ekspor secara lebih terstruktur.**
+**MAXPORT hadir sebagai asisten ekspor untuk membantu eksportir pemula melakukan persiapan ekspor secara lebih terstruktur.**
 
-MATRIX menyederhanakan proses tersebut menjadi dua tahap utama:
+MAXPORT menyederhanakan proses tersebut menjadi dua tahap utama:
 
 ### 1. Product Screening
 
 Pengguna memilih kelompok produk yang ingin diekspor dan memasukkan spesifikasi produknya.
 
-MATRIX kemudian melakukan verifikasi terhadap spesifikasi tersebut berdasarkan persyaratan yang relevan dengan kelompok produk.
+MAXPORT kemudian melakukan verifikasi terhadap spesifikasi tersebut berdasarkan persyaratan yang relevan dengan kelompok produk.
 
 Jika ditemukan ketidaksesuaian, sistem akan memberikan:
 
@@ -49,7 +52,7 @@ Jika ditemukan ketidaksesuaian, sistem akan memberikan:
 
 ### 2. Document Preparation
 
-Jika produk dinyatakan memenuhi persyaratan screening, MATRIX memberikan daftar dokumen yang perlu dipersiapkan oleh pengguna berdasarkan:
+Jika produk dinyatakan memenuhi persyaratan screening, MAXPORT memberikan daftar dokumen yang perlu dipersiapkan oleh pengguna berdasarkan:
 
 * Kelompok produk.
 * Karakteristik atau spesifikasi produk.
@@ -59,7 +62,7 @@ Dengan demikian, pengguna tidak perlu mengumpulkan informasi dokumen dari berbag
 
 ---
 
-## How MATRIX Works
+## How MAXPORT Works
 
 ```text
 ┌──────────────────────┐
@@ -103,7 +106,7 @@ Dengan demikian, pengguna tidak perlu mengumpulkan informasi dokumen dari berbag
 
 ## Initial Product Scope
 
-Untuk menjaga fokus pengembangan MVP, MATRIX berfokus pada **produk dalam sektor elektrik/elektronik** yang memiliki aktivitas perdagangan Indonesia–Singapura.
+Untuk menjaga fokus pengembangan MVP, MAXPORT berfokus pada **produk dalam sektor elektrik/elektronik** yang memiliki aktivitas perdagangan Indonesia–Singapura.
 
 Produk tidak ditentukan sampai level produk yang terlalu spesifik, tetapi menggunakan **kelompok produk**.
 
@@ -121,7 +124,7 @@ Produk tidak ditentukan sampai level produk yang terlalu spesifik, tetapi menggu
 
 ## MVP Scope
 
-Pada tahap awal, MATRIX berfokus pada:
+Pada tahap awal, MAXPORT berfokus pada:
 
 ### Product Screening
 
@@ -152,14 +155,14 @@ Product Group
 Insulated Wires / Cables
 ```
 
-MATRIX kemudian meminta spesifikasi yang relevan dengan kelompok produk tersebut, misalnya karakteristik material, rating, dan parameter teknis lainnya.
+MAXPORT kemudian meminta spesifikasi yang relevan dengan kelompok produk tersebut, misalnya karakteristik material, rating, dan parameter teknis lainnya.
 
 Setelah pengguna mengisi informasi:
 
 ```text
 Product Specification
         ↓
-MATRIX Screening
+MAXPORT Screening
         ↓
 Requirement Verification
 ```
@@ -188,13 +191,13 @@ Next Step:
 Document Preparation
 ```
 
-MATRIX kemudian menampilkan dokumen yang perlu dipersiapkan pengguna.
+MAXPORT kemudian menampilkan dokumen yang perlu dipersiapkan pengguna.
 
 ---
 
 ## Core Concept
 
-MATRIX dibangun dengan konsep:
+MAXPORT dibangun dengan konsep:
 
 > **Screen → Verify → Guide**
 
@@ -214,7 +217,7 @@ Memberikan panduan mengenai tindakan berikutnya, baik perbaikan spesifikasi maup
 
 ## Target Users
 
-MATRIX ditujukan terutama untuk:
+MAXPORT ditujukan terutama untuk:
 
 * Entrepreneur pemula.
 * UMKM yang ingin mulai melakukan ekspor.
@@ -226,7 +229,7 @@ MATRIX ditujukan terutama untuk:
 
 ## Goals
 
-Tujuan utama MATRIX adalah:
+Tujuan utama MAXPORT adalah:
 
 1. **Simplify**
    Menyederhanakan proses memahami persyaratan ekspor.
@@ -243,17 +246,19 @@ Tujuan utama MATRIX adalah:
 
 ## Project Vision
 
-MATRIX tidak dimaksudkan untuk menggantikan konsultan ekspor, regulator, atau lembaga pemerintah.
+MAXPORT tidak dimaksudkan untuk menggantikan konsultan ekspor, regulator, atau lembaga pemerintah.
 
-MATRIX berfungsi sebagai **first-line export readiness assistant** yang membantu pengguna memahami kondisi produknya sebelum melanjutkan ke proses ekspor yang sebenarnya.
+MAXPORT berfungsi sebagai **first-line export readiness assistant** yang membantu pengguna memahami kondisi produknya sebelum melanjutkan ke proses ekspor yang sebenarnya.
 
 > **From Product Specification to Export Readiness.**
+>
+> **Maximize Your Export, Minimize The Risk.**
 
 ---
 
 ## Future Development
 
-Setelah MVP berhasil dikembangkan, MATRIX dapat dikembangkan lebih lanjut menjadi platform asistensi ekspor yang lebih komprehensif, seperti:
+Setelah MVP berhasil dikembangkan, MAXPORT dapat dikembangkan lebih lanjut menjadi platform asistensi ekspor yang lebih komprehensif, seperti:
 
 * Penambahan lebih banyak kelompok produk.
 * Dukungan negara tujuan ekspor lainnya.
@@ -270,7 +275,7 @@ Setelah MVP berhasil dikembangkan, MATRIX dapat dikembangkan lebih lanjut menjad
 
 ## Disclaimer
 
-MATRIX merupakan **prototype/hackathon project** yang bertujuan membantu pengguna memahami persyaratan awal ekspor.
+MAXPORT merupakan **prototype/hackathon project** yang bertujuan membantu pengguna memahami persyaratan awal ekspor.
 
 Hasil screening dan informasi yang diberikan oleh sistem **bukan merupakan keputusan resmi dari regulator atau otoritas perdagangan**.
 
@@ -278,12 +283,110 @@ Pengguna tetap perlu melakukan verifikasi terhadap regulasi dan persyaratan terb
 
 ---
 
+## Tech Stack & Development
+
+| Lapisan  | Teknologi                                             |
+| -------- | ----------------------------------------------------- |
+| Backend  | Laravel 13 (PHP 8.3+)                                 |
+| Database | MySQL 8                                               |
+| Frontend | Blade + Tailwind CSS 3 + Alpine.js (Vite)             |
+| Auth     | Laravel Breeze (Blade) + Socialite (Google, opsional) |
+| Deploy   | Plan A: VPS + Docker + Traefik · Plan B: Railway      |
+
+### Menjalankan Secara Lokal
+
+```bash
+composer install && npm install
+cp .env.example .env && php artisan key:generate
+
+mysql -u root -p -e "CREATE DATABASE maxport_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+php artisan migrate
+
+npm run dev          # terminal 1
+php artisan serve    # terminal 2 → http://localhost:8000
+```
+
+Jalankan test: `php artisan test`
+
+### Design System
+
+Warna diambil langsung dari mockup UI/UX ([ui/3-52-pm](ui/3-52-pm)) — skema
+Material 3 dengan source color biru `#0051D5`.
+
+| Peran                     | Token            | Hex       |
+| ------------------------- | ---------------- | --------- |
+| Primary (CTA, nav aktif)  | `brand-600`      | `#0051D5` |
+| Primary container         | `brand-100`      | `#DBE1FF` |
+| Kartu & sidebar           | `surface`        | `#FCF8FA` |
+| Latar konten              | `canvas`         | `#F8FAFC` |
+| Field terisi              | `surface-field`  | `#EEEAEC` |
+| Teks utama                | `ink`            | `#1B1B1D` |
+| Teks sekunder             | `ink-muted`      | `#45464D` |
+| Judul marketing           | `ink-navy`       | `#131B2E` |
+| Sukses                    | `success-50/700` | `#DCFCE7` / `#15803D` |
+| Gagal                     | `danger-100/700` | `#FFDAD6` / `#93000A` |
+| Panel hero halaman auth   | `hero`           | `#C8C9D6` |
+
+Struktur:
+
+* Token warna, font, radius, shadow — [tailwind.config.js](tailwind.config.js)
+* Kelas komponen (`btn-*`, `field-*`, `card`, `badge-*`, `alert-*`, `side-link`) — [resources/css/app.css](resources/css/app.css)
+* Komponen Blade — [resources/views/components/](resources/views/components/)
+  (`x-icon`, `x-card`, `x-badge`, `x-stat`, `x-empty-state`, `x-form.field`,
+  `x-form.password`, `x-user-avatar`, `x-side-link`, `x-nav-link`)
+* Navigasi didefinisikan sekali di [config/maxport.php](config/maxport.php)
+
+Jangan menulis warna mentah di Blade — pakai token di atas supaya seluruh
+halaman tetap satu tema. Menambah halaman baru cukup memakai `<x-app-layout>`
+dan komponen yang ada.
+
+### Logo & Aset Merek
+
+Logo memakai bentuk yang sama dengan ikon di aplikasi: tile `brand-600` dengan
+perisai (kepatuhan) dan garis naik (maximize) di dalamnya.
+
+| Berkas                                     | Untuk                                       |
+| ------------------------------------------ | ------------------------------------------- |
+| `public/logo/maxport-mark.svg`             | **Master** — sumber semua aset lain         |
+| `public/logo/maxport-mark-bold.svg`        | Master varian tebal, untuk ukuran ≤48px     |
+| `public/logo/maxport-mark-{80,192,512}.png`| Mark PNG (dipakai `<x-application-logo>`)   |
+| `public/logo/maxport-lockup.png`           | Mark + wordmark, latar transparan           |
+| `public/logo/maxport-lockup-tagline.png`   | Lockup dengan tagline "Export Compliance"   |
+| `public/favicon.ico`                       | Favicon 16+32+48 dalam satu berkas          |
+| `public/favicon-{16x16,32x32,48x48}.png`   | Favicon PNG                                 |
+| `public/apple-touch-icon.png`              | Ikon home screen iOS (180px)                |
+| `public/site.webmanifest`                  | Manifest PWA                                |
+
+Tag favicon dan manifest dipasang sekali di
+[resources/views/partials/head.blade.php](resources/views/partials/head.blade.php),
+yang di-include oleh semua layout.
+
+Mengubah logo? Edit SVG master-nya lalu bangun ulang seluruh turunannya:
+
+```bash
+npm i -D puppeteer-core   # sekali saja, butuh Chrome/Edge terpasang
+npm run logo
+```
+
+### Deployment
+
+Lihat [DEPLOYMENT.md](DEPLOYMENT.md):
+
+* **Plan A (utama)** — VPS + Docker Compose di belakang Traefik, TLS otomatis.
+  Stack Traefik referensi ada di [deploy/traefik/](deploy/traefik/).
+* **Plan B (cadangan)** — Railway, memakai `Dockerfile` yang sama
+  ([railway.json](railway.json)).
+
+---
+
 ## Project
 
-**MATRIX**
+**MAXPORT**
 
 **Export Readiness Assistant for Indonesian Entrepreneurs**
 
 Built for **MATRIX Hackathon**.
 
-> **Screen. Verify. Guide. Export.**
+> **Maximize Your Export, Minimize The Risk.**
+>
+> Screen. Verify. Guide. Export.
