@@ -1,78 +1,141 @@
-from app.ai import extract_product_info, generate_question
+from app.ai import (
+    extract_product_info,
+    generate_question
+)
+
 from app.schemas import ProductState
-from app.classifier import determine_missing_information
+
+from app.classifier import (
+    determine_missing_information,
+    classify_product
+)
 
 
 def main():
-  state = ProductState()
 
-  print("=" * 60)
-  print("USB-C EXPORT COMPLIANCE AI")
-  print("=" * 60)
-  print("Ketik 'exit' untuk keluar.\n")
+    state = ProductState()
 
-  while True:
-    user_message = input("YOU: ")
+    current_question = None
+    current_field = None
 
-    if user_message.lower() == "exit":
-        break
+    print("=" * 60)
+    print("USB-C EXPORT COMPLIANCE AI")
+    print("=" * 60)
+    print("Ketik 'exit' untuk keluar.\n")
 
-    # 1. Gemini membaca pesan user
-    result = extract_product_info(
-        user_message,
-        state
-    )
+    while True:
 
-    print("\nAI EXTRACTION:")
-    print(result)
+        user_message = input("YOU: ")
 
-    # 2. Update product state
-    updated_fields = result.get(
-        "updated_fields",
-        {}
-    )
+        if user_message.lower() == "exit":
+            break
 
-    for field, value in updated_fields.items():
+        # ==================================================
+        # 1. GEMINI → EXTRACT USER INFORMATION
+        # ==================================================
 
-        if hasattr(state, field):
-            setattr(
-                state,
-                field,
-                value
+        result = extract_product_info(
+            user_message,
+            state,
+            current_question,
+            current_field
+        )
+
+        print("\nAI EXTRACTION:")
+        print(result.model_dump())
+
+        # ==================================================
+        # 2. UPDATE PRODUCT STATE
+        # ==================================================
+
+        updated_fields = result.updated_fields.model_dump(
+            exclude_none=True
+        )
+
+        for field, value in updated_fields.items():
+
+            if hasattr(state, field):
+
+                setattr(
+                    state,
+                    field,
+                    value
+                )
+
+        # ==================================================
+        # 3. RULE ENGINE
+        # ==================================================
+
+        missing = determine_missing_information(
+            state
+        )
+
+        # ==================================================
+        # 4. DISPLAY CURRENT STATE
+        # ==================================================
+
+        print("\nCURRENT PRODUCT STATE:")
+
+        print(
+            state.model_dump_json(
+                indent=2
+            )
+        )
+
+        print("\nREQUIRED INFORMATION STILL MISSING:")
+
+        print(missing)
+
+        # ==================================================
+        # 5. ASK NEXT QUESTION
+        # ==================================================
+
+        if missing:
+
+            next_field = missing[0]
+
+            next_question = generate_question(
+                next_field,
+                state
             )
 
-    # 3. Rule engine menentukan informasi yang kurang
-    missing = determine_missing_information(
-        state
-    )
+            current_question = next_question
 
-    print("\nCURRENT PRODUCT STATE:")
-    print(
-        state.model_dump_json(
-            indent=2
-        )
-    )
+            print("\nAI:")
+            print(next_question)
 
-    if missing:
+        # ==================================================
+        # 6. CLASSIFICATION
+        # ==================================================
 
-      next_question = generate_question(
-          missing[0],
-          state
-      )
+        else:
 
-      print("\nAI:")
-      print(next_question)
+            classification = classify_product(
+                state
+            )
 
-    else:
+            print("\nCLASSIFICATION RESULT:")
 
-      print("\nAI:")
-      print(
-          "Informasi produk yang diperlukan "
-          "sudah cukup untuk tahap klasifikasi."
-      )
+            print(classification)
 
-    print("\n" + "-" * 60)
+            if classification["status"] == "candidate":
+
+                print("\nAI:")
+                print(
+                    "Informasi klasifikasi awal sudah "
+                    "cukup untuk menghasilkan kandidat."
+                )
+
+            else:
+
+                print("\nAI:")
+                print(
+                    "Produk memerlukan pemeriksaan "
+                    "lebih lanjut."
+                )
+
+        print("\n" + "-" * 60)
 
 
 if __name__ == "__main__":
-  main()
+    main()

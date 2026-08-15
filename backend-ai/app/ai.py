@@ -4,8 +4,53 @@ import os
 from dotenv import load_dotenv
 from google import genai
 
+from pydantic import BaseModel
+
 from .schemas import ProductState
 
+from typing import Optional
+
+
+class UpdatedFields(BaseModel):
+    product_type: Optional[str] = None
+
+    connector_present: Optional[bool] = None
+    connector_type: Optional[str] = None
+
+    voltage_rating_v: Optional[float] = None
+
+    telecommunication_use: Optional[bool] = None
+
+    insulation_material: Optional[str] = None
+
+    flat_cable: Optional[bool] = None
+
+    core_diameter_mm: Optional[float] = None
+
+    conductor_material: Optional[str] = None
+
+    cable_length_m: Optional[float] = None
+
+    data_transfer: Optional[bool] = None
+    data_rate_gbps: Optional[float] = None
+
+    charging_power_w: Optional[float] = None
+
+    intended_use: Optional[str] = None
+
+    quantity_pcs: Optional[int] = None
+    gross_weight_kg: Optional[float] = None
+
+    unit_value_idr: Optional[float] = None
+    total_value_idr: Optional[float] = None
+
+    origin: Optional[str] = None
+    destination: Optional[str] = None
+
+
+class ExtractionResult(BaseModel):
+    updated_fields: UpdatedFields
+    reasoning_summary: str
 
 load_dotenv()
 
@@ -41,7 +86,9 @@ Selalu gunakan bahasa Indonesia.
 
 def extract_product_info(
     user_message: str,
-    current_state: ProductState
+    current_state: ProductState,
+    previous_question: str | None = None,
+    current_field: str | None = None
 ):
 
     prompt = f"""
@@ -49,22 +96,74 @@ Current product state:
 
 {current_state.model_dump_json(indent=2)}
 
-User message:
+Previous question asked by AI:
+
+{previous_question}
+
+Field being asked:
+
+{current_field}
+
+User's latest message:
 
 {user_message}
 
-Ekstrak informasi produk yang dapat diketahui
-dari pesan user.
+Tugas:
 
-Kembalikan JSON dengan format:
+Ekstrak informasi yang diberikan oleh user.
 
-{{
-    "updated_fields": {{}},
-    "missing_information": [],
-    "reasoning_summary": ""
-}}
+Jika user memberikan jawaban pendek seperti:
+- ya
+- iya
+- sudah
+- benar
 
-Jangan mengisi field berdasarkan asumsi.
+dan field yang sedang ditanyakan adalah boolean,
+interpretasikan jawaban tersebut sebagai TRUE.
+
+Jika user menjawab:
+- tidak
+- belum
+- tidak ada
+
+dan field yang sedang ditanyakan adalah boolean,
+interpretasikan jawaban tersebut sebagai FALSE.
+
+Contoh:
+
+Field being asked:
+connector_present
+
+Previous question:
+"Apakah kabel memiliki konektor?"
+
+User:
+"Sudah."
+
+Hasil:
+connector_present = true
+
+Contoh:
+
+Field being asked:
+telecommunication_use
+
+Previous question:
+"Apakah kabel digunakan untuk telekomunikasi?"
+
+User:
+"Tidak."
+
+Hasil:
+telecommunication_use = false
+
+Jangan mengarang informasi.
+
+Jangan menentukan HS Code.
+
+Jangan menentukan apakah informasi sudah cukup.
+
+Hanya ekstrak informasi yang diberikan user.
 """
 
     response = client.models.generate_content(
@@ -74,11 +173,12 @@ Jangan mengisi field berdasarkan asumsi.
             prompt
         ],
         config={
-            "response_mime_type": "application/json"
+            "response_mime_type": "application/json",
+            "response_schema": ExtractionResult
         }
     )
 
-    return json.loads(response.text)
+    return response.parsed
 
 def generate_question(
     missing_field: str,
