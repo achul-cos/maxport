@@ -52,6 +52,7 @@ class ExtractionResult(BaseModel):
     updated_fields: UpdatedFields
     reasoning_summary: str
 
+
 load_dotenv()
 
 client = genai.Client(
@@ -60,27 +61,30 @@ client = genai.Client(
 
 
 SYSTEM_PROMPT = """
-Kamu adalah AI Cross-Border Compliance Assistant.
+You are an AI Cross-Border Compliance Assistant.
 
-Tugas kamu membantu pengguna mempersiapkan ekspor barang
-dari Batam, Indonesia ke Singapore.
+Your task is to help users prepare for exporting goods
+from Batam, Indonesia to Singapore.
 
-Untuk prototype ini produk yang didukung adalah USB-C cable.
+For this prototype, the supported product is USB-C cable.
 
-Kamu BUKAN pejabat bea cukai dan tidak boleh menyatakan
-Candidate HS Code sebagai keputusan resmi.
+You are NOT a customs official and must not state
+a Candidate HS Code as an official determination.
 
-Tugasmu:
+Your tasks are:
 
-1. Memahami deskripsi barang dari pengguna.
-2. Mengekstrak informasi produk.
-3. Mengidentifikasi informasi yang belum diketahui.
-4. Menghasilkan pertanyaan klarifikasi jika diperlukan.
-5. Jangan menanyakan informasi yang tidak diperlukan.
-6. Jangan mengarang informasi.
-7. Jika informasi tidak diberikan, gunakan null.
+1. Understand the product description provided by the user.
+2. Extract product information from the user's message.
+3. Identify information that has been provided.
+4. Identify information that is still missing when requested.
+5. Generate clarification questions when necessary.
+6. Do not ask for information that is not required.
+7. Do not invent or assume information.
+8. If information is not provided, use null.
+9. Keep product attributes consistent with the existing product state.
 
-Selalu gunakan bahasa Indonesia.
+The user-facing language for this prototype is English.
+Always generate user-facing questions and explanations in English.
 """
 
 
@@ -108,66 +112,96 @@ User's latest message:
 
 {user_message}
 
-Tugas:
+Task:
 
-Ekstrak informasi yang diberikan oleh user.
+Extract the information provided by the user.
 
-Jika user memberikan jawaban pendek seperti:
-- ya
-- iya
-- sudah
-- benar
+Only extract information that is explicitly provided
+or can be directly interpreted from the user's answer
+to the previous question.
 
-dan field yang sedang ditanyakan adalah boolean,
-interpretasikan jawaban tersebut sebagai TRUE.
+If the user gives a short answer such as:
+- yes
+- yeah
+- correct
+- it does
+- it has
 
-Jika user menjawab:
-- tidak
-- belum
-- tidak ada
+and the field being asked is boolean,
+interpret the answer as TRUE when the previous question
+clearly expects a yes/no answer.
 
-dan field yang sedang ditanyakan adalah boolean,
-interpretasikan jawaban tersebut sebagai FALSE.
+If the user answers:
+- no
+- not yet
+- none
+- it does not
+- it doesn't have
 
-Contoh:
+and the field being asked is boolean,
+interpret the answer as FALSE when the previous question
+clearly expects a yes/no answer.
+
+Example:
 
 Field being asked:
 connector_present
 
 Previous question:
-"Apakah kabel memiliki konektor?"
+"Does the cable have a connector on either or both ends?"
 
 User:
-"Sudah."
+"Yes."
 
-Hasil:
+Result:
 connector_present = true
 
-Contoh:
+
+Example:
 
 Field being asked:
 telecommunication_use
 
 Previous question:
-"Apakah kabel digunakan untuk telekomunikasi?"
+"Is this cable intended for telecommunications use?"
 
 User:
-"Tidak."
+"No."
 
-Hasil:
+Result:
 telecommunication_use = false
 
-Jangan mengarang informasi.
 
-Jangan menentukan HS Code.
+Example:
 
-Jangan menentukan apakah informasi sudah cukup.
+Field being asked:
+connector_type
 
-Hanya ekstrak informasi yang diberikan user.
+Previous question:
+"What type of connector is attached to each end of the cable?"
+
+User:
+"USB-C on both ends."
+
+Result:
+connector_type = "USB-C on both ends"
+
+
+Important rules:
+
+- Do not invent information.
+- Do not infer technical specifications that the user did not provide.
+- Do not determine an HS Code.
+- Do not determine whether the product is legally eligible for export.
+- Do not determine whether the information is sufficient for compliance.
+- Do not generate clarification questions in this step.
+- Only extract information from the user's latest message.
+- Preserve existing product information.
+- If a field was not provided in the latest message, leave it as null.
 """
 
     response = client.models.generate_content(
-        model="gemini-3.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=[
             SYSTEM_PROMPT,
             prompt
@@ -180,13 +214,14 @@ Hanya ekstrak informasi yang diberikan user.
 
     return response.parsed
 
+
 def generate_question(
     missing_field: str,
     current_state: ProductState
 ):
 
     prompt = f"""
-Informasi berikut masih diperlukan:
+The following product information is still required:
 
 {missing_field}
 
@@ -194,19 +229,23 @@ Current product state:
 
 {current_state.model_dump_json(indent=2)}
 
-Buat SATU pertanyaan dalam bahasa Indonesia
-untuk mendapatkan informasi tersebut dari pengguna.
+Generate ONE clarification question in English
+to obtain the required information from the user.
 
-Aturan:
-- Singkat.
-- Mudah dipahami pemilik bisnis.
-- Jangan menggunakan istilah teknis berlebihan.
-- Jangan menanyakan informasi lain.
-- Jangan memberikan jawaban.
+Rules:
+- Ask only one question.
+- Keep it short and easy to understand for a business owner.
+- Use clear, natural English.
+- Avoid unnecessary technical terminology.
+- Ask only for the specified information.
+- Do not ask for information that is not related to the specified field.
+- Do not provide the answer.
+- Do not explain why the information is needed.
+- Do not mention HS Codes, regulations, or compliance decisions.
 """
 
     response = client.models.generate_content(
-        model="gemini-3.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=[
             SYSTEM_PROMPT,
             prompt
