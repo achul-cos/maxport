@@ -23,7 +23,7 @@ return [
         [
             'label' => 'Products',
             'icon' => 'box',
-            'route' => null,
+            'route' => 'products.create',
             'pattern' => 'products*',
         ],
         [
@@ -35,7 +35,7 @@ return [
         [
             'label' => 'History',
             'icon' => 'history',
-            'route' => null,
+            'route' => 'history.index',
             'pattern' => 'history*',
         ],
         [

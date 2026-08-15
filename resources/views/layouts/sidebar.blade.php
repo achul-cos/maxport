@@ -7,7 +7,7 @@
         <x-application-logo tagline="Export Compliance" />
     </a>
 
-    <a href="#" class="btn-primary mt-8 w-full">
+    <a href="{{ route('products.create') }}" class="btn-primary mt-8 w-full">
         <x-icon name="plus" class="h-4 w-4" />
         New Export
     </a>

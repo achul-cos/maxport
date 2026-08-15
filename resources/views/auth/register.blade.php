@@ -24,6 +24,8 @@
     <h2 class="text-3xl font-extrabold tracking-tight text-ink">MAXPORT</h2>
     <p class="mt-2 text-sm text-ink-muted">Create your account to start your analysis.</p>
 
+    <x-auth.session-status class="mt-6" :status="session('status')" />
+
     <form method="POST" action="{{ route('register') }}" class="mt-8 space-y-6">
         @csrf
 
@@ -54,6 +56,8 @@
                              placeholder="••••••••"
                              required autocomplete="new-password" />
         </x-form.field>
+
+        <x-recaptcha />
 
         <x-primary-button class="btn-block !mt-8">Sign Up</x-primary-button>
     </form>

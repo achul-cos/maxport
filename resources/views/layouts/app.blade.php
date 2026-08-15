@@ -5,10 +5,19 @@
     </head>
     <body class="min-h-screen bg-canvas font-sans text-ink antialiased">
         <div class="flex min-h-screen">
-            @include('layouts.sidebar')
+            {{-- Guests can reach this layout via the open Product Screening
+                 routes (see routes/web.php) — the sidebar assumes a logged-in
+                 user, so it's authenticated-only. --}}
+            @auth
+                @include('layouts.sidebar')
+            @endauth
 
             <div class="flex min-w-0 flex-1 flex-col">
-                @include('layouts.navigation')
+                @auth
+                    @include('layouts.navigation')
+                @else
+                    @include('layouts.navigation-guest')
+                @endauth
 
                 @isset($header)
                     <div class="border-b border-line bg-surface px-4 py-5 sm:px-8">
@@ -23,5 +32,7 @@
                 </main>
             </div>
         </div>
+
+        @stack('scripts')
     </body>
 </html>

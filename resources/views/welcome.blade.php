@@ -46,8 +46,8 @@
                         </p>
 
                         <div class="mt-9 flex flex-wrap gap-3">
-                            <a href="{{ route('register') }}" class="btn-primary !px-7 !py-3">
-                                Start Verification
+                            <a href="{{ route('products.create') }}" class="btn-primary !px-7 !py-3">
+                                Try It Now — No Account Needed
                                 <x-icon name="arrow-right" class="h-4 w-4" />
                             </a>
                             <a href="#how-it-works" class="btn-outline !px-7 !py-3">See How It Works</a>
@@ -60,7 +60,7 @@
                                 @endforeach
                                 <span class="flex h-9 items-center rounded-full border-2 border-surface bg-surface-field px-2.5 text-xs font-bold text-ink-muted">500+</span>
                             </div>
-                            <p class="text-sm text-ink-muted">Built for first-time Indonesian exporters</p>
+                            <p class="text-sm text-ink-muted">Try the screening free — sign up only when you're ready to see your result</p>
                         </div>
                     </div>
 
@@ -191,7 +191,7 @@
                     into the real export process.
                 </p>
 
-                <a href="{{ route('register') }}" class="btn-primary mt-9 !px-7 !py-3">Create a Free Account</a>
+                <a href="{{ route('products.create') }}" class="btn-primary mt-9 !px-7 !py-3">Try the Screening Free</a>
             </section>
         </main>
 
