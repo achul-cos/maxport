@@ -4,461 +4,255 @@
 
 > **Maximize Your Export, Minimize The Risk**
 
-*Export Readiness Assistant for Indonesian Entrepreneurs*
-
-MAXPORT adalah aplikasi asistensi ekspor yang ditujukan untuk **entrepreneur dan eksportir pemula di Indonesia** yang ingin mengekspor produk elektronik ke **Singapura**.
-
-MAXPORT membantu pengguna memahami apakah spesifikasi produk mereka telah memenuhi persyaratan ekspor, sekaligus memberikan informasi mengenai dokumen yang perlu dipersiapkan sebelum melakukan proses ekspor.
+*Export Readiness Assistant for Indonesian Entrepreneurs* · [www.maxport.my.id](https://www.maxport.my.id) · Built for **MATRIX Hackathon**
 
 ---
 
-## Problem
+## 1. Project Overview
 
-Bagi eksportir pemula, proses ekspor dapat menjadi tantangan karena informasi yang dibutuhkan tersebar di berbagai sumber dan regulasi yang cukup kompleks.
+**MAXPORT** is a web application that helps beginner exporters — particularly those exporting **electronic products from Indonesia to Singapore** (a common route being Batam → Singapore) — perform an initial screening before starting the export process.
 
-Beberapa permasalahan yang sering dihadapi antara lain:
+![MAXPORT dashboard](public/screenshot/dashboard.png)
 
-* Sulit menemukan informasi regulasi yang relevan dengan produk.
-* Informasi mengenai persyaratan ekspor tersebar di berbagai sumber.
-* Eksportir kurang memahami standar atau persyaratan teknis produk yang akan diekspor.
-* Kesalahan pada spesifikasi produk dapat menyebabkan proses ekspor terhambat.
-* Eksportir harus mencari dan memahami berbagai dokumen yang diperlukan secara mandiri.
-* Kurangnya panduan yang sederhana dan terstruktur untuk eksportir pemula.
+### Problem
 
-### Problem Statement
+* Beginner exporters often don't know whether their product specifications meet export requirements.
+* Regulatory, safety, or standards information is scattered and hard to piece together.
+* Exporters struggle to identify which documents need to be prepared, and how their product should even be classified (HS code) for customs.
 
-> **Eksportir pemula sering mengalami kegagalan atau hambatan dalam proses ekspor karena kompleksitas birokrasi, informasi ekspor yang tidak terpusat, serta ketidaksesuaian spesifikasi produk dengan standar atau persyaratan yang berlaku.**
+> **Beginner exporters often fail or get delayed in the export process because of bureaucratic complexity, decentralized export information, and product specifications that don't match applicable standards.**
 
----
+### Solution
 
-## Solution
+MAXPORT performs **specification-based screening** through a one-question-at-a-time questionnaire tailored to the product category selected. Today that screening is real and working end-to-end for **one product**: USB-C cables under Insulated Wires/Cables (see [§4](#4-whats-actually-built) for exactly why, and what's not there yet).
 
-**MAXPORT hadir sebagai asisten ekspor untuk membantu eksportir pemula melakukan persiapan ekspor secara lebih terstruktur.**
+For a screened product, MAXPORT returns:
 
-MAXPORT menyederhanakan proses tersebut menjadi dua tahap utama:
+* **Candidate HS classification** — a candidate Harmonized System code (heading → subheading → 8-digit code) derived from the answers given. This is explicitly a *candidate*, not an official customs ruling.
+* **Next steps** — an advisory checklist (Indonesian export-restriction/Lartas check, Singapore HS/AHTN lookup, Competent Authority identification, etc.) built from the answers, not a generic list.
 
-### 1. Product Screening
-
-Pengguna memilih kelompok produk yang ingin diekspor dan memasukkan spesifikasi produknya.
-
-MAXPORT kemudian melakukan verifikasi terhadap spesifikasi tersebut berdasarkan persyaratan yang relevan dengan kelompok produk.
-
-Jika ditemukan ketidaksesuaian, sistem akan memberikan:
-
-* Bagian spesifikasi yang tidak sesuai.
-* Persyaratan yang seharusnya dipenuhi.
-* Penjelasan mengenai ketidaksesuaian.
-* Batasan atau hal-hal yang tidak diperbolehkan berdasarkan persyaratan yang digunakan.
-
-### 2. Document Preparation
-
-Jika produk dinyatakan memenuhi persyaratan screening, MAXPORT memberikan daftar dokumen yang perlu dipersiapkan oleh pengguna berdasarkan:
-
-* Kelompok produk.
-* Karakteristik atau spesifikasi produk.
-* Kebutuhan proses ekspor yang relevan.
-
-Dengan demikian, pengguna tidak perlu mengumpulkan informasi dokumen dari berbagai sumber secara manual.
+**Document Preparation** — a guided checklist of export documents to prepare — is part of the original product vision but **is not built yet**. It's listed under [§7 Roadmap](#7-roadmap), not presented here as a shipped feature.
 
 ---
 
-## How MAXPORT Works
+## 2. How It Works
 
 ```text
 ┌──────────────────────┐
-│        START         │
+│   Select Category    │   5 categories listed; only Insulated Wires/Cables
+│     & Material        │   → USB-C Cable is actually screenable today
 └──────────┬───────────┘
-           │
            ▼
 ┌──────────────────────┐
-│ Select Product Group │
+│  Questionnaire        │   One question per screen, some conditional on
+│  (one Q at a time)    │   earlier answers, resumable, works for guests
 └──────────┬───────────┘
-           │
            ▼
 ┌──────────────────────┐
-│ Product Specification│
-│       Input          │
-└──────────┬───────────┘
-           │
-           ▼
-┌──────────────────────┐
-│   Product Screening  │
-│  & Requirement Check │
-└──────────┬───────────┘
-           │
-       ┌───┴────┐
-       │        │
-   Not Match   Match
-       │        │
-       ▼        ▼
-┌────────────┐ ┌──────────────────┐
-│Compliance  │ │ Document         │
-│Feedback    │ │ Preparation      │
-└────────────┘ └────────┬─────────┘
-                        │
-                        ▼
-                ┌───────────────┐
-                │ Document List │
-                └───────────────┘
+│  Candidate HS         │   Classification + advisory next steps —
+│  Classification       │   never a pass/fail "compliant" verdict
+└──────────────────────┘
 ```
 
----
-
-## Initial Product Scope
-
-Untuk menjaga fokus pengembangan MVP, MAXPORT berfokus pada **produk dalam sektor elektrik/elektronik** yang memiliki aktivitas perdagangan Indonesia–Singapura.
-
-Produk tidak ditentukan sampai level produk yang terlalu spesifik, tetapi menggunakan **kelompok produk**.
-
-| # | Kelompok Produk               | Nilai Impor Singapura dari Indonesia, 2025* |
-| - | ----------------------------- | ------------------------------------------: |
-| 1 | Electrical machines/apparatus |                                  ~US$1,52 B |
-| 2 | Telecommunications apparatus  |                                 ~US$697,7 M |
-| 3 | Semiconductor devices         |                                 ~US$640,1 M |
-| 4 | Electrical capacitors         |                                 ~US$432,6 M |
-| 5 | Insulated wires/cables        |                                 ~US$351,3 M |
-
-> *Nilai digunakan sebagai dasar pemilihan scope produk pada tahap awal pengembangan dan dapat diperbarui berdasarkan sumber data yang digunakan oleh tim.
+Guests can go all the way through category selection and the questionnaire without an account — only the final submit asks them to log in or register, and their in-progress answers are carried over automatically once they do.
 
 ---
 
-## MVP Scope
+## 3. Initial Product Scope
 
-Pada tahap awal, MAXPORT berfokus pada:
+To keep the MVP focused, MAXPORT targets **electrical/electronic product groups** with real Indonesia–Singapore trade volume:
 
-### Product Screening
+| # | Product Group                 | Singapore Import Value from Indonesia, 2025* | Screenable Today |
+| - | ------------------------------ | -------------------------------------------: | :---------------: |
+| 1 | Electrical machines/apparatus  |                                   ~US$1.52 B  | Coming Soon |
+| 2 | Telecommunications apparatus   |                                  ~US$697.7 M  | Coming Soon |
+| 3 | Semiconductor devices          |                                  ~US$640.1 M  | Coming Soon |
+| 4 | Electrical capacitors          |                                  ~US$432.6 M  | Coming Soon |
+| 5 | Insulated wires/cables         |                                  ~US$351.3 M  | ✅ USB-C Cable only |
 
-* Pemilihan kelompok produk.
-* Pengumpulan spesifikasi produk.
-* Identifikasi parameter teknis berdasarkan kelompok produk.
-* Verifikasi spesifikasi terhadap persyaratan yang relevan.
-* Identifikasi ketidaksesuaian.
-* Pemberian feedback mengenai bagian produk yang belum memenuhi persyaratan.
+> *Figures were used to justify product scope during early MVP planning and may be refreshed as the team's data sources are updated.
 
-### Document Preparation
-
-* Menentukan dokumen yang relevan berdasarkan kelompok produk.
-* Menampilkan daftar dokumen yang perlu dipersiapkan.
-* Memberikan informasi singkat mengenai fungsi atau kebutuhan setiap dokumen.
+Every category and material is shown in the UI regardless of status — unavailable ones are honestly labeled **"Coming Soon"** rather than faked with placeholder questions.
 
 ---
 
-## Example User Journey
+## 4. What's Actually Built
 
-Seorang entrepreneur ingin mengekspor **insulated wires/cables** dari Indonesia ke Singapura.
+This section exists so the README doesn't oversell the prototype. Built and working:
 
-Pengguna memulai dengan memilih:
+* **Product Screening** for USB-C Cable — category picker, one-question-at-a-time questionnaire (with conditional/skippable questions), autosave + resume, candidate HS classification, advisory next steps.
+* **Guest-accessible flow** — category selection and the full questionnaire work without an account; only the final submit requires login/register, and the in-progress session is claimed and scored automatically right after.
+* **Google login** (optional, shows only if configured) and **email/password auth** via Laravel Breeze. Email verification is intentionally not required.
+* **reCAPTCHA v2** on login/register (optional, shows only if configured).
+* **History** — list of past screening sessions per user, resumable if still in progress.
+* **Dashboard** — total exports, pending count, candidate-found count, recent activity.
+* Two **alternative AI-driven compliance drivers** (`gemini`, `anthropic`) exist behind the same interface as the default rule-based engine, for experimentation — see [§6](#6-product-screening--backend-ai-integration).
+
+Not built yet (see [§7 Roadmap](#7-roadmap)): Document Preparation, the other 4 product categories, an "Export Readiness Score," a documents checklist, and the "Verification" nav item visible (as "Soon") in the sidebar.
+
+---
+
+## 5. Technical & System Details
+
+**Architecture**
+
+* **Laravel 13 (PHP 8.4)** — the entire application: frontend (Blade + Alpine.js + Tailwind), backend, and business logic. There is no separate API service; Laravel serves everything.
+* **Rule engine** — `App\Services\Compliance\BackendAiComplianceEngine` reads the clarification questions and classification rules straight from JSON files in [backend-ai/usb-c-cable-dataset/](backend-ai/usb-c-cable-dataset/) and runs a PHP port of that logic. **Nothing here calls Python at request time** — `backend-ai/app/classifier.py` and `ai.py` are the AI Engineer team's Python reference implementation (the dataset and the rules were designed there), but MAXPORT's live rule evaluation is pure PHP reading static JSON. `backend-ai/app/main.py` is currently an empty file, so there is no running Python service to call even optionally.
+* **Gemini / Anthropic (optional)** — `GeminiComplianceEngine` and `AnthropicComplianceEngine` implement the same `ComplianceEngine` contract and can generate questions/verdicts via an LLM instead of the static dataset. Neither is the default; Gemini in particular hasn't been verified end-to-end against Google's current API (see [§6](#6-product-screening--backend-ai-integration)).
+* **MySQL 8** — stores users and `export_sessions` (category, material, the questionnaire snapshot, the user's answers, and the final result). It does **not** store the questions or classification rules themselves — those are read live from the JSON dataset every time, specifically so MAXPORT can never drift from what the AI Engineer team's dataset actually says.
+
+**Application Flow**
 
 ```text
-Product Group
-        ↓
-Insulated Wires / Cables
+User → Laravel Web App → ComplianceEngine (interface)
+                              │
+                 ┌────────────┴────────────┐
+                 ▼                         ▼
+      BackendAiComplianceEngine   Gemini / Anthropic driver
+      (default — reads JSON        (optional — calls an LLM)
+       dataset, pure PHP logic)
+                 │                         │
+                 └────────────┬────────────┘
+                              ▼
+                   Candidate classification
+                     + advisory next steps
 ```
 
-MAXPORT kemudian meminta spesifikasi yang relevan dengan kelompok produk tersebut, misalnya karakteristik material, rating, dan parameter teknis lainnya.
+**Environment & Requirements**
 
-Setelah pengguna mengisi informasi:
-
-```text
-Product Specification
-        ↓
-MAXPORT Screening
-        ↓
-Requirement Verification
-```
-
-Jika terdapat ketidaksesuaian:
-
-```text
-❌ Product Not Ready
-
-Issue:
-[Parameter yang tidak memenuhi persyaratan]
-
-Requirement:
-[Persyaratan yang seharusnya dipenuhi]
-
-Recommendation:
-[Hal yang perlu diperhatikan/diperbaiki]
-```
-
-Jika seluruh persyaratan yang diperiksa terpenuhi:
-
-```text
-✅ Product Passed Screening
-
-Next Step:
-Document Preparation
-```
-
-MAXPORT kemudian menampilkan dokumen yang perlu dipersiapkan pengguna.
+* PHP ≥ 8.3 and Composer (production image uses PHP 8.4)
+* Node 20+ (Vite build for Tailwind/Alpine assets)
+* MySQL 8
+* A web server — the shipped `Dockerfile` bundles nginx + php-fpm; deployed today on **Railway**
+* Optional, only if the corresponding driver is enabled: `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`
+* Optional: `GOOGLE_CLIENT_ID`/`SECRET` (Google login), `CAPTCHA_SITE_KEY`/`SECRET_KEY` (reCAPTCHA)
+* Python is **not** required to run MAXPORT itself — it's only relevant if you want to work on `backend-ai/`'s own reference scripts directly (see its `requirements.txt`)
 
 ---
 
-## Core Concept
+## 6. Product Screening — backend-ai Integration
 
-MAXPORT dibangun dengan konsep:
+The "New Export" flow (Products → Questionnaire → Results) is persisted in the database, not just held in the browser, and the questionnaire shows **one question per screen**.
 
-> **Screen → Verify → Guide**
+Today, real screening is available for exactly **one combination**: category *Insulated Wires/Cables* → material **USB-C Cable** — precisely the coverage the AI Engineer team's dataset and rule engine actually have ([backend-ai/](backend-ai/)). Every other category/material is honestly marked **"Coming Soon"** in the UI (see `ProductScreeningController::CATEGORIES` / `MATERIALS`) instead of a fallback that pretends to have a questionnaire.
 
-### Screen
-
-Menentukan kelompok produk dan parameter yang perlu diperiksa.
-
-### Verify
-
-Membandingkan informasi produk pengguna dengan persyaratan yang relevan.
-
-### Guide
-
-Memberikan panduan mengenai tindakan berikutnya, baik perbaikan spesifikasi maupun persiapan dokumen.
-
----
-
-## Target Users
-
-MAXPORT ditujukan terutama untuk:
-
-* Entrepreneur pemula.
-* UMKM yang ingin mulai melakukan ekspor.
-* First-time exporters.
-* Produsen produk elektrik/elektronik yang ingin memasuki pasar Singapura.
-* Individu yang membutuhkan panduan awal mengenai kesiapan ekspor.
+* **`export_sessions`** — one row per screening session: category, material, the snapshotted questionnaire, the user's answers (can be partial), and the final classification result. Status is `in_progress` or `completed`.
+* **Resumable** — answers autosave on every question (`PATCH /products/{session}/progress` via `fetch()` from Alpine). Leave and come back → open the same session from **History** and the questionnaire picks up from the first unanswered question. Completed sessions remain viewable any time.
+* **`BackendAiDataset`** — reads the JSON files in [backend-ai/usb-c-cable-dataset/](backend-ai/usb-c-cable-dataset/) directly (clarification questions, classification rules, Indonesian export-restriction/Lartas rules, Singapore import rules, source list) — **not** duplicated into MAXPORT's own database, so there's never a drift risk between the AI Engineer team's dataset and what MAXPORT shows. Cached for 5 minutes (`Cache::remember`), not stored permanently.
+* **Answer format follows the dataset's schema exactly** — not forced into fixed multiple-choice. Each question's `answer_type` in [02_clarification_questions.json](backend-ai/usb-c-cable-dataset/02_clarification_questions.json) maps as-is to the UI input: `boolean` (Yes/No), `enum` (dropdown from the provided `options`), `text` (free typing), `number`/`integer` (numeric input, with a unit where given), and `boolean_plus_text` (a Yes/No choice plus a free-text explanation — used for questions like "Is this cable for telecommunications use? Please describe...").
+* **Conditional questions (`trigger`)** — some questions only appear depending on how an earlier one was answered, e.g. `"voltage_rating_v <= 1000"`. `TriggerEvaluator` (PHP, [app/Services/Compliance/TriggerEvaluator.php](app/Services/Compliance/TriggerEvaluator.php)) and its JS counterpart in [products/show.blade.php](resources/views/products/show.blade.php) parse the exact same `attribute op value` grammar — only a clause that actually parses is used as a skip gate; narrative triggers ("shipment setup", "classification remains ambiguous") aren't guessed at, and those questions are always shown. Both sides treat a *present but blank* answer as "not yet answered," not as satisfying the condition — a subtle bug class that surfaced once and is now covered by regression tests.
+* **`App\Contracts\ComplianceEngine`** — the source of the questionnaire (`generateQuestionnaire()`) and the classification result (`evaluate()`). Three implementations, selected via `COMPLIANCE_ENGINE`:
+  * `BackendAiComplianceEngine` (default, `backend_ai`) — reads from `BackendAiDataset` above, a direct port of `backend-ai/app/classifier.py`'s logic (heading 8544 → subheading 8544.42 → 8-digit HS code based on insulation material + core diameter). The result is a **candidate HS classification**, never an official customs decision — see the disclaimer on the results page. For any category/material other than USB-C Cable, it throws `ScreeningNotAvailableException` instead of pretending to have an answer. This is what the test suite and offline demos use — no internet connection required.
+  * `GeminiComplianceEngine` (`gemini`) — calls Google Gemini (Interactions API, structured output). Requires `GEMINI_API_KEY`. **Not verified end-to-end** against Google's current public API — passes its own mocked test suite, but hasn't been confirmed working live.
+  * `AnthropicComplianceEngine` (`anthropic`) — calls the Anthropic Messages API (tool-use, structured output). Requires `ANTHROPIC_API_KEY`.
+  * The active implementation is bound in `AppServiceProvider` based on `config('compliance.driver')` — the controller and views don't know or care which one is running.
+* **Testing** — `BackendAiDatasetTest` and `BackendAiComplianceEngineTest` ([tests/Feature/Services/](tests/Feature/Services/)) read the *real* dataset files (not fixtures) and exercise every branch of `classify()`/`nextSteps()`; `TriggerEvaluatorTest` ([tests/Unit/Services/](tests/Unit/Services/)) tests the trigger grammar, including that every real narrative trigger in the dataset is correctly unparseable. `GeminiComplianceEngineTest` and `AnthropicComplianceEngineTest` are tested with `Http::fake()` (success, missing API key, non-2xx, unexpected payload shape, connection errors) without ever calling a real API.
 
 ---
 
-## Goals
+## 7. Roadmap
 
-Tujuan utama MAXPORT adalah:
+Beyond the current MVP, MAXPORT could grow toward a fuller export-readiness platform:
 
-1. **Simplify**
-   Menyederhanakan proses memahami persyaratan ekspor.
-2. **Centralize**
-   Mengumpulkan informasi yang relevan ke dalam satu alur aplikasi.
-3. **Screen**
-   Membantu pengguna mengidentifikasi potensi ketidaksesuaian produk sejak awal.
-4. **Guide**
-   Memberikan langkah berikutnya kepada eksportir berdasarkan hasil screening.
-5. **Reduce Risk**
-   Membantu mengurangi risiko hambatan yang disebabkan oleh ketidaksesuaian spesifikasi dan ketidaksiapan dokumen.
+* **Document Preparation** — the second half of the original two-phase vision (screening → document checklist), not yet built.
+* Screening for the other 4 product categories (Electrical Machines, Telecommunications, Semiconductors, Capacitors).
+* Support for export destinations beyond Singapore.
+* An "Export Readiness Score" and a dynamic document checklist.
+* Deeper integration with official regulatory sources, and AI-assisted explanation of regulations.
+* User/product profile persistence across sessions.
+* The **Verification** nav item already reserved in the sidebar (currently shown as "Soon").
 
 ---
 
-## Project Vision
+## 8. Disclaimer
 
-MAXPORT tidak dimaksudkan untuk menggantikan konsultan ekspor, regulator, atau lembaga pemerintah.
-
-MAXPORT berfungsi sebagai **first-line export readiness assistant** yang membantu pengguna memahami kondisi produknya sebelum melanjutkan ke proses ekspor yang sebenarnya.
-
-> **From Product Specification to Export Readiness.**
->
-> **Maximize Your Export, Minimize The Risk.**
+MAXPORT is a **prototype / hackathon project**. The screening results and information it provides are **not an official decision from a regulator or trade authority**. Users must still verify current regulations and requirements through official sources before acting on them — the results page repeats this next to every classification.
 
 ---
 
-## Future Development
+## 9. Tech Stack & Development
 
-Setelah MVP berhasil dikembangkan, MAXPORT dapat dikembangkan lebih lanjut menjadi platform asistensi ekspor yang lebih komprehensif, seperti:
+| Layer    | Technology                                            |
+| -------- | ------------------------------------------------------ |
+| Backend  | Laravel 13 (PHP 8.4)                                   |
+| Database | MySQL 8                                                 |
+| Frontend | Blade + Tailwind CSS 3 + Alpine.js (Vite)               |
+| Auth     | Laravel Breeze (Blade) + Socialite (Google, optional)   |
+| Rule data | Static JSON dataset from `backend-ai/`, read at runtime |
+| Deploy   | Railway (Docker build)                                  |
 
-* Penambahan lebih banyak kelompok produk.
-* Dukungan negara tujuan ekspor lainnya.
-* Integrasi dengan sumber regulasi resmi.
-* Regulatory knowledge base yang lebih terstruktur.
-* Penjelasan regulasi menggunakan AI.
-* Export readiness score.
-* Checklist persiapan ekspor.
-* Penyimpanan profil dan produk pengguna.
-* Document checklist yang lebih dinamis.
-* Integrasi dengan layanan pemerintah atau trade platform.
-
----
-
-## Disclaimer
-
-MAXPORT merupakan **prototype/hackathon project** yang bertujuan membantu pengguna memahami persyaratan awal ekspor.
-
-Hasil screening dan informasi yang diberikan oleh sistem **bukan merupakan keputusan resmi dari regulator atau otoritas perdagangan**.
-
-Pengguna tetap perlu melakukan verifikasi terhadap regulasi dan persyaratan terbaru melalui sumber resmi sebelum melakukan kegiatan ekspor.
-
----
-
-## Tech Stack & Development
-
-| Lapisan  | Teknologi                                             |
-| -------- | ----------------------------------------------------- |
-| Backend  | Laravel 13 (PHP 8.3+)                                 |
-| Database | MySQL 8                                               |
-| Frontend | Blade + Tailwind CSS 3 + Alpine.js (Vite)             |
-| Auth     | Laravel Breeze (Blade) + Socialite (Google, opsional) |
-| Deploy   | Railway (Docker build)                                |
-
-### Menjalankan Secara Lokal
+### Running Locally
 
 ```bash
 composer install && npm install
 cp .env.example .env && php artisan key:generate
 
 mysql -u root -p -e "CREATE DATABASE maxport_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-php artisan migrate --seed   # --seed hanya membuat user demo; kuisioner Product Screening dibaca langsung dari backend-ai/, tidak perlu diseed
+php artisan migrate --seed   # --seed only creates a demo user; the Product Screening
+                              # questionnaire is read live from backend-ai/, nothing to seed
 
 npm run dev          # terminal 1
 php artisan serve    # terminal 2 → http://localhost:8000
 ```
 
-Jalankan test: `php artisan test`
-
-### Product Screening (backend AI)
-
-Alur "New Export" (Products → Questionnaire → Results) disimpan di database,
-bukan cuma di client, dan kuisionernya tampil **satu pertanyaan per layar**.
-
-Hari ini, screening yang benar-benar nyata hanya tersedia untuk **satu
-kombinasi**: kategori *Insulated Wires/Cables* → material **USB-C Cable** —
-persis cakupan yang dimiliki dataset & rule engine tim AI Engineer
-([backend-ai/](backend-ai/)). Setiap kategori/material lain ditandai jujur
-sebagai **"Coming Soon"** di UI (lihat `ProductScreeningController::CATEGORIES`
-/ `MATERIALS`) — bukan fallback yang berpura-pura punya kuisioner.
-
-* **`export_sessions`** — satu baris per sesi screening: kategori, material,
-  kuisioner yang di-snapshot, jawaban pengguna (bisa parsial), dan hasil
-  klasifikasi akhir. Status `in_progress` atau `completed`.
-* **Resumable** — jawaban di-autosave tiap kali pengguna menjawab satu
-  pertanyaan (`PATCH /products/{session}/progress`, dipanggil via `fetch()`
-  dari Alpine). Keluar aplikasi dan kembali lagi → buka sesi yang sama dari
-  **History**, kuisioner otomatis lanjut dari pertanyaan pertama yang belum
-  dijawab. Sesi yang sudah `completed` tetap bisa dilihat hasilnya kapan pun.
-* **`BackendAiDataset`** — baca langsung file JSON di
-  [backend-ai/usb-c-cable-dataset/](backend-ai/usb-c-cable-dataset/)
-  (pertanyaan klarifikasi, aturan klasifikasi, aturan Lartas Indonesia,
-  aturan impor Singapura, daftar sumber resmi) — **tidak** diduplikasi ke
-  tabel database sendiri, jadi tidak pernah ada risiko drift antara dataset
-  tim AI Engineer dan yang ditampilkan MAXPORT. Di-cache 5 menit
-  (`Cache::remember`), bukan disimpan permanen.
-* **Format jawaban mengikuti persis skema dataset** — bukan dipaksa jadi
-  pilihan tetap. `answer_type` di
-  [02_clarification_questions.json](backend-ai/usb-c-cable-dataset/02_clarification_questions.json)
-  dipetakan apa adanya ke input di UI: `boolean` (Ya/Tidak), `enum` (dropdown
-  dari `options` yang disediakan), `text` (bebas diketik), `number`/`integer`
-  (input angka, dengan satuan bila ada), dan `boolean_plus_text` (kombinasi
-  Ya/Tidak + penjelasan bebas — dipakai untuk pertanyaan seperti
-  "Apakah kabel ini untuk telekomunikasi? Jelaskan...").
-* **Pertanyaan bersyarat (`trigger`)** — beberapa pertanyaan hanya muncul
-  bila pertanyaan sebelumnya dijawab dengan cara tertentu, mis.
-  `"voltage_rating_v <= 1000"`. `TriggerEvaluator` (PHP,
-  [app/Services/Compliance/TriggerEvaluator.php](app/Services/Compliance/TriggerEvaluator.php))
-  dan salinan JS-nya di
-  [products/show.blade.php](resources/views/products/show.blade.php)
-  mem-parsing grammar `attribute op value` yang sama persis — hanya klausa
-  yang benar-benar bisa di-parsing yang dipakai sebagai gerbang skip;
-  `trigger` naratif ("shipment setup", "classification remains ambiguous")
-  tidak coba ditebak dan pertanyaannya selalu ditampilkan.
-* **`App\Contracts\ComplianceEngine`** — sumber pertanyaan kuisioner
-  (`generateQuestionnaire()`) serta hasil klasifikasi (`evaluate()`). Tiga
-  implementasi, dipilih lewat `COMPLIANCE_ENGINE`:
-  * `BackendAiComplianceEngine` (default, `backend_ai`) — baca dari
-    `BackendAiDataset` di atas, port langsung dari logika
-    `backend-ai/app/classifier.py` (heading 8544 → subheading 8544.42 →
-    8-digit HS berdasarkan material isolasi + diameter inti). Hasilnya
-    adalah **kandidat klasifikasi HS**, bukan keputusan pabean resmi — lihat
-    disclaimer di halaman hasil. Untuk kombinasi kategori/material selain
-    USB-C Cable, melempar `ScreeningNotAvailableException` alih-alih
-    berpura-pura punya jawaban. Ini yang dipakai test suite & demo tanpa
-    koneksi internet.
-  * `GeminiComplianceEngine` (`gemini`) — memanggil Google Gemini
-    (Interactions API, structured output via `response_format`). Butuh
-    `GEMINI_API_KEY`.
-  * `AnthropicComplianceEngine` (`anthropic`) — memanggil Anthropic Messages
-    API (tool-use, output terstruktur). Butuh `ANTHROPIC_API_KEY`.
-  * Implementasi aktif di-bind lewat `AppServiceProvider` berdasarkan
-    `config('compliance.driver')` — controller dan view tidak tahu (dan
-    tidak perlu tahu) driver mana yang sedang jalan.
-* **Testing backend AI** — `BackendAiDatasetTest` &
-  `BackendAiComplianceEngineTest`
-  ([tests/Feature/Services/](tests/Feature/Services/)) membaca file dataset
-  *asli* (bukan fixture) dan menguji setiap cabang `classify()`/`nextSteps()`;
-  `TriggerEvaluatorTest` ([tests/Unit/Services/](tests/Unit/Services/))
-  menguji grammar `trigger` termasuk memastikan setiap trigger naratif nyata
-  dari dataset memang tidak bisa di-parsing. `GeminiComplianceEngineTest` dan
-  `AnthropicComplianceEngineTest` diuji dengan `Http::fake()`: respons
-  sukses, API key kosong, HTTP non-2xx, respons tanpa payload yang
-  diharapkan, dan connection error — semua tanpa memanggil API sungguhan.
-
-> **Catatan status Gemini:** API key yang diberikan valid (lolos autentikasi),
-> tapi Google telah memigrasikan endpoint publik ke "Interactions API"
-> (`v1beta2/interactions`) yang perilisannya berada di luar cakupan
-> pengetahuan model ini — panggilan langsung ke endpoint tersebut belum
-> berhasil diverifikasi end-to-end dari lingkungan development ini.
-> `GeminiComplianceEngine` sudah mengikuti kontrak resmi dari dokumentasi
-> Google dan lolos seluruh test (mock), tapi sebaiknya divalidasi ulang
-> dengan referensi kode Python yang sudah terbukti jalan dari AI Engineer
-> tim sebelum dipakai sebagai driver produksi.
+Run tests: `php artisan test` (107 tests as of this writing, SQLite in-memory).
 
 ### Design System
 
-Warna diambil langsung dari mockup UI/UX ([ui/3-52-pm](ui/3-52-pm)) — skema
-Material 3 dengan source color biru `#0051D5`.
+Colors are taken directly from the UI/UX mockup ([ui/3-52-pm](ui/3-52-pm)) — a Material 3 scheme with source color blue `#0051D5`.
 
-| Peran                     | Token            | Hex       |
-| ------------------------- | ---------------- | --------- |
-| Primary (CTA, nav aktif)  | `brand-600`      | `#0051D5` |
-| Primary container         | `brand-100`      | `#DBE1FF` |
-| Kartu & sidebar           | `surface`        | `#FCF8FA` |
-| Latar konten              | `canvas`         | `#F8FAFC` |
-| Field terisi              | `surface-field`  | `#EEEAEC` |
-| Teks utama                | `ink`            | `#1B1B1D` |
-| Teks sekunder             | `ink-muted`      | `#45464D` |
-| Judul marketing           | `ink-navy`       | `#131B2E` |
-| Sukses                    | `success-50/700` | `#DCFCE7` / `#15803D` |
-| Gagal                     | `danger-100/700` | `#FFDAD6` / `#93000A` |
-| Panel hero halaman auth   | `hero`           | `#C8C9D6` |
+| Role                      | Token            | Hex       |
+| -------------------------- | ---------------- | --------- |
+| Primary (CTA, active nav)  | `brand-600`      | `#0051D5` |
+| Primary container          | `brand-100`      | `#DBE1FF` |
+| Card & sidebar              | `surface`        | `#FCF8FA` |
+| Content background          | `canvas`         | `#F8FAFC` |
+| Filled field                 | `surface-field`  | `#EEEAEC` |
+| Primary text                 | `ink`            | `#1B1B1D` |
+| Secondary text                | `ink-muted`      | `#45464D` |
+| Marketing headline             | `ink-navy`       | `#131B2E` |
+| Success                         | `success-50/700` | `#DCFCE7` / `#15803D` |
+| Danger                           | `danger-100/700` | `#FFDAD6` / `#93000A` |
+| Auth page hero panel               | `hero`           | `#C8C9D6` |
 
-Struktur:
+Structure:
 
-* Token warna, font, radius, shadow — [tailwind.config.js](tailwind.config.js)
-* Kelas komponen (`btn-*`, `field-*`, `card`, `badge-*`, `alert-*`, `side-link`) — [resources/css/app.css](resources/css/app.css)
-* Komponen Blade — [resources/views/components/](resources/views/components/)
-  (`x-icon`, `x-card`, `x-badge`, `x-stat`, `x-empty-state`, `x-form.field`,
-  `x-form.password`, `x-user-avatar`, `x-side-link`, `x-nav-link`)
-* Navigasi didefinisikan sekali di [config/maxport.php](config/maxport.php)
+* Color/font/radius/shadow tokens — [tailwind.config.js](tailwind.config.js)
+* Component classes (`btn-*`, `field-*`, `card`, `badge-*`, `alert-*`, `side-link`) — [resources/css/app.css](resources/css/app.css)
+* Blade components — [resources/views/components/](resources/views/components/) (`x-icon`, `x-card`, `x-badge`, `x-stat`, `x-empty-state`, `x-form.field`, `x-form.password`, `x-user-avatar`, `x-side-link`, `x-nav-link`)
+* Navigation is defined once in [config/maxport.php](config/maxport.php)
 
-Jangan menulis warna mentah di Blade — pakai token di atas supaya seluruh
-halaman tetap satu tema. Menambah halaman baru cukup memakai `<x-app-layout>`
-dan komponen yang ada.
+Don't write raw colors in Blade — use the tokens above so every page stays on one theme. Adding a new page just needs `<x-app-layout>` plus the existing components.
 
-### Logo & Aset Merek
+### Logo & Brand Assets
 
-Logo memakai bentuk yang sama dengan ikon di aplikasi: tile `brand-600` dengan
-perisai (kepatuhan) dan garis naik (maximize) di dalamnya.
+The logo reuses the same shape as the app's own icon: a `brand-600` tile with a shield (compliance) and an upward line (maximize) inside it.
 
-| Berkas                                     | Untuk                                       |
-| ------------------------------------------ | ------------------------------------------- |
-| `public/logo/maxport-mark.svg`             | **Master** — sumber semua aset lain         |
-| `public/logo/maxport-mark-bold.svg`        | Master varian tebal, untuk ukuran ≤48px     |
-| `public/logo/maxport-mark-{80,192,512}.png`| Mark PNG (dipakai `<x-application-logo>`)   |
-| `public/logo/maxport-lockup.png`           | Mark + wordmark, latar transparan           |
-| `public/logo/maxport-lockup-tagline.png`   | Lockup dengan tagline "Export Compliance"   |
-| `public/favicon.ico`                       | Favicon 16+32+48 dalam satu berkas          |
-| `public/favicon-{16x16,32x32,48x48}.png`   | Favicon PNG                                 |
-| `public/apple-touch-icon.png`              | Ikon home screen iOS (180px)                |
-| `public/site.webmanifest`                  | Manifest PWA                                |
+| File                                          | Used for                                     |
+| ---------------------------------------------- | ---------------------------------------------- |
+| `public/logo/maxport-mark.svg`                 | **Master** — source for every other asset      |
+| `public/logo/maxport-mark-bold.svg`            | Bold master variant, for sizes ≤48px           |
+| `public/logo/maxport-mark-{80,192,512}.png`    | Mark PNG (used by `<x-application-logo>`)      |
+| `public/logo/maxport-lockup.png`               | Mark + wordmark, transparent background        |
+| `public/logo/maxport-lockup-tagline.png`       | Lockup with the "Export Compliance" tagline (used at the top of this README) |
+| `public/screenshot/dashboard.png`              | Dashboard screenshot (used in [§1](#1-project-overview)) |
+| `public/favicon.ico`                           | Favicon, 16+32+48 in one file                  |
+| `public/favicon-{16x16,32x32,48x48}.png`       | Favicon PNG                                    |
+| `public/apple-touch-icon.png`                  | iOS home-screen icon (180px)                   |
+| `public/site.webmanifest`                      | PWA manifest                                   |
 
-Tag favicon dan manifest dipasang sekali di
-[resources/views/partials/head.blade.php](resources/views/partials/head.blade.php),
-yang di-include oleh semua layout.
+Favicon tags and the manifest are wired up once in [resources/views/partials/head.blade.php](resources/views/partials/head.blade.php), included by every layout.
 
-Mengubah logo? Edit SVG master-nya lalu bangun ulang seluruh turunannya:
+Changing the logo? Edit the master SVG, then rebuild every derived asset:
 
 ```bash
-npm i -D puppeteer-core   # sekali saja, butuh Chrome/Edge terpasang
+npm i -D puppeteer-core   # once, needs Chrome/Edge installed
 npm run logo
 ```
 
 ### Deployment
 
-Lihat [DEPLOYMENT.md](DEPLOYMENT.md). Produksi berjalan di **Railway**,
-membangun langsung dari `Dockerfile` yang sama dengan yang dipakai lokal
-([railway.json](railway.json), [railway.worker.json](railway.worker.json)).
+See [DEPLOYMENT.md](DEPLOYMENT.md). Production runs on **Railway** ([www.maxport.my.id](https://www.maxport.my.id)), building directly from the same `Dockerfile` used locally ([railway.json](railway.json), [railway.worker.json](railway.worker.json)).
 
 ---
 
@@ -468,8 +262,6 @@ membangun langsung dari `Dockerfile` yang sama dengan yang dipakai lokal
 
 **Export Readiness Assistant for Indonesian Entrepreneurs**
 
-Built for **MATRIX Hackathon**.
+Built for **MATRIX Hackathon** · [www.maxport.my.id](https://www.maxport.my.id)
 
 > **Maximize Your Export, Minimize The Risk.**
->
-> Screen. Verify. Guide. Export.
