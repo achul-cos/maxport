@@ -75,10 +75,13 @@
 
             <dl class="mt-6 divide-y divide-line rounded-xl border border-line">
                 @foreach ($session->questions as $question)
+                    @php $answer = $session->answers[$question['key']] ?? null; @endphp
                     <div class="flex items-center justify-between gap-4 px-5 py-3">
                         <dt class="text-sm text-ink-muted">{{ $question['label'] }}</dt>
                         <dd class="max-w-[60%] text-right text-sm font-semibold text-ink">
-                            {{ $session->answers[$question['key']] ?? '—' }}{{ isset($question['unit']) && isset($session->answers[$question['key']]) ? ' '.$question['unit'] : '' }}
+                            {{-- filled(), not isset(): a question the trigger skipped can still submit '' (its
+                                 <input> stays in the DOM, just hidden) — that's "not answered", not a real value. --}}
+                            {{ filled($answer) ? $answer : '—' }}{{ filled($answer) && isset($question['unit']) ? ' '.$question['unit'] : '' }}
                             @if (! empty($session->answers[$question['key'].'_detail']))
                                 <span class="block text-xs font-normal text-ink-muted">{{ $session->answers[$question['key'].'_detail'] }}</span>
                             @endif
@@ -111,7 +114,7 @@
                 <div class="flex items-baseline justify-between gap-4">
                     <h2 class="text-2xl font-extrabold tracking-tight text-ink">Material Verification</h2>
                     <p class="shrink-0 text-sm font-semibold text-ink-muted"
-                       x-text="'Question ' + (currentIndex + 1) + ' of ' + totalQuestions"></p>
+                       x-text="'Question ' + (currentPosition + 1) + ' of ' + totalQuestions"></p>
                 </div>
                 <p class="mt-2 text-sm leading-relaxed text-ink-muted">
                     Answer one question at a time for {{ $session->material }}. Some questions only appear
@@ -121,7 +124,7 @@
                 {{-- Progress bar --}}
                 <div class="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-surface-field">
                     <div class="h-full rounded-full bg-brand-600 transition-all duration-300"
-                         :style="`width: ${((currentIndex + 1) / totalQuestions) * 100}%`"></div>
+                         :style="`width: ${((currentPosition + 1) / totalQuestions) * 100}%`"></div>
                 </div>
 
                 <x-input-error :messages="$errors->get('submit')" class="mt-4" />
@@ -334,15 +337,24 @@
                         answers,
                         savedAt: '',
                         questions: questionsData,
-                        currentIndex: 0,
+                        // The applicable question set changes shape as triggers
+                        // resolve (e.g. answering "No" on connector_present drops
+                        // 3 later questions from the flow). Tracking a plain
+                        // numeric index into that shifting list is what caused
+                        // questions to repeat or get skipped — position N could
+                        // mean a different question before and after an answer
+                        // changed the list's length. Anchoring on the question's
+                        // own key instead means "where am I" is always resolved
+                        // fresh against the CURRENT list, so it can't drift.
+                        currentKey: questionsData[0]?.key,
 
                         init() {
                             // Resuming a session with some answers already saved should
                             // land on the first unanswered visible question, not force
                             // re-clicking through ones already done.
                             const visible = this.visibleQuestions;
-                            const firstUnanswered = visible.findIndex((q) => ! this.isAnswered(q));
-                            this.currentIndex = firstUnanswered === -1 ? Math.max(visible.length - 1, 0) : firstUnanswered;
+                            const firstUnanswered = visible.find((q) => ! this.isAnswered(q));
+                            this.currentKey = (firstUnanswered ?? visible[visible.length - 1] ?? visible[0])?.key;
                         },
 
                         questionApplies(question) {
@@ -361,16 +373,16 @@
                             return this.visibleQuestions.length;
                         },
 
-                        get currentKey() {
-                            return this.visibleQuestions[this.currentIndex]?.key;
+                        get currentPosition() {
+                            return this.visibleQuestions.findIndex((q) => q.key === this.currentKey);
                         },
 
                         get isFirst() {
-                            return this.currentIndex === 0;
+                            return this.currentPosition <= 0;
                         },
 
                         get isLast() {
-                            return this.currentIndex === this.totalQuestions - 1;
+                            return this.currentPosition === this.totalQuestions - 1;
                         },
 
                         isAnswered(question) {
@@ -385,7 +397,7 @@
                         },
 
                         get currentAnswered() {
-                            const question = this.visibleQuestions[this.currentIndex];
+                            const question = this.questions.find((q) => q.key === this.currentKey);
                             return question ? this.isAnswered(question) : false;
                         },
 
@@ -394,14 +406,22 @@
                         },
 
                         next() {
-                            if (this.currentAnswered && ! this.isLast) {
-                                this.currentIndex++;
+                            if (! this.currentAnswered) return;
+
+                            const visible = this.visibleQuestions;
+                            const position = visible.findIndex((q) => q.key === this.currentKey);
+
+                            if (position !== -1 && position < visible.length - 1) {
+                                this.currentKey = visible[position + 1].key;
                             }
                         },
 
                         back() {
-                            if (! this.isFirst) {
-                                this.currentIndex--;
+                            const visible = this.visibleQuestions;
+                            const position = visible.findIndex((q) => q.key === this.currentKey);
+
+                            if (position > 0) {
+                                this.currentKey = visible[position - 1].key;
                             }
                         },
 

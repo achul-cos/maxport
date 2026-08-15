@@ -272,6 +272,44 @@ class ProductScreeningTest extends TestCase
         $this->assertSame('completed', $session->fresh()->status);
     }
 
+    /**
+     * Regression: products/show.blade.php keeps every question's <input> in
+     * the DOM (just hidden via x-show), so a real browser's native form
+     * submit sends every field, including ones the user never saw — text
+     * and number inputs as '' (radios for a never-touched boolean simply
+     * don't appear in the payload at all). That '' used to make
+     * TriggerEvaluator think "voltage_rating_v <= 1000" was satisfied (PHP
+     * compares '' <= 1000 as strings, which is true), incorrectly marking
+     * telecommunication_use as applicable even though it was never shown —
+     * and then rejecting the submission for "missing" an answer to a
+     * question the user was correctly never asked.
+     */
+    public function test_a_real_full_form_submission_with_blank_skipped_fields_is_accepted(): void
+    {
+        $user = User::factory()->create();
+        $session = $this->createSession($user);
+
+        $response = $this->actingAs($user)->post(route('products.submit', $session), [
+            'answers' => [
+                'connector_present' => 'no',
+                'connector_type' => '',
+                'voltage_rating_v' => '',
+                // telecommunication_use itself is omitted, exactly like an
+                // untouched radio group — only its textarea companion submits.
+                'telecommunication_use_detail' => '',
+                'insulation_material' => 'plastic',
+                'core_diameter_mm' => '3',
+                'flat_cable' => 'no',
+                'intended_use' => 'Personal charging cable',
+                'quantity_pcs' => '100',
+                'gross_weight_kg' => '12.5',
+            ],
+        ]);
+
+        $response->assertRedirect(route('products.show', $session));
+        $this->assertSame('completed', $session->fresh()->status);
+    }
+
     public function test_submitting_complete_answers_stores_the_candidate_classification_and_completes_the_session(): void
     {
         $user = User::factory()->create();

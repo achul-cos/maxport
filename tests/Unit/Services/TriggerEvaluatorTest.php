@@ -49,6 +49,26 @@ class TriggerEvaluatorTest extends TestCase
         ]));
     }
 
+    /**
+     * Regression: the questionnaire form always submits every field,
+     * including ones the user never reached (their input stays an empty
+     * string, not absent). PHP 8 compares a non-numeric '' against a number
+     * as strings, so '' <= 1000 evaluates true — which used to make
+     * not-yet-answered numeric attributes look like they satisfied a `<=`/`>=`
+     * gate, incorrectly surfacing a question that depended on them as
+     * "required" even though the user was never shown it.
+     */
+    public function test_a_present_but_blank_answer_does_not_satisfy_a_numeric_comparison(): void
+    {
+        $this->assertFalse($this->evaluator->evaluate('voltage_rating_v <= 1000', ['voltage_rating_v' => '']));
+        $this->assertFalse($this->evaluator->evaluate('voltage_rating_v >= 0', ['voltage_rating_v' => '']));
+    }
+
+    public function test_a_present_but_blank_answer_does_not_satisfy_an_equality_comparison(): void
+    {
+        $this->assertFalse($this->evaluator->evaluate('connector_present == true', ['connector_present' => '']));
+    }
+
     public function test_missing_answer_for_the_referenced_attribute_is_not_satisfied(): void
     {
         $this->assertFalse($this->evaluator->evaluate('connector_present == true', []));

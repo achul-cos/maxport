@@ -16,8 +16,8 @@ use App\Exceptions\ScreeningNotAvailableException;
  *
  * The verdict this produces is a *candidate* HS classification plus export
  * checks to run next — never a pass/fail compliance decision. That mirrors
- * app/ai.py's own constraint on itself: "Kamu BUKAN pejabat bea cukai dan
- * tidak boleh menyatakan Candidate HS Code sebagai keputusan resmi."
+ * app/ai.py's own constraint on itself: "You are NOT a customs official and
+ * must not state a Candidate HS Code as an official determination."
  *
  * classify() below is a direct port of backend-ai/app/classifier.py's
  * connector/voltage → 8544.42 rule, extended with
@@ -31,16 +31,6 @@ class BackendAiComplianceEngine implements ComplianceEngine
     private const SUPPORTED_CATEGORY = 'wires-cables';
 
     private const SUPPORTED_MATERIAL = 'USB-C Cable';
-
-    /** Bahasa Indonesia labels for the enum options in the dataset — the
-     *  dataset itself only stores the raw English values. */
-    private const ENUM_LABELS = [
-        'plastic' => 'Plastik',
-        'rubber' => 'Karet',
-        'paper' => 'Kertas',
-        'other' => 'Lainnya',
-        'unknown' => 'Tidak tahu',
-    ];
 
     public function __construct(private readonly BackendAiDataset $dataset, private readonly TriggerEvaluator $trigger) {}
 
@@ -105,8 +95,11 @@ class BackendAiComplianceEngine implements ComplianceEngine
         }
 
         if (isset($q['options'])) {
+            // The dataset only stores raw values ("plastic", "unknown", …) —
+            // title-case is enough now that backend-ai's own question text is
+            // English too; no separate translation table to keep in sync.
             $mapped['options'] = collect($q['options'])
-                ->map(fn (string $value) => ['value' => $value, 'label' => self::ENUM_LABELS[$value] ?? ucfirst($value)])
+                ->map(fn (string $value) => ['value' => $value, 'label' => ucfirst($value)])
                 ->all();
         }
 

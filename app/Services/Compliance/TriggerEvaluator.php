@@ -44,7 +44,13 @@ class TriggerEvaluator
 
             [$attribute, $operator, $expected] = $parsed;
 
-            if (! array_key_exists($attribute, $answers)) {
+            // filled(), not array_key_exists(): the questionnaire form always
+            // submits every field, including ones the user never reached
+            // (empty string). Treating a present-but-blank answer as "known"
+            // is the specific bug this guards — PHP 8 compares a non-numeric
+            // '' against a number as strings, so '' <= 1000 is true, which
+            // used to make not-yet-answered questions look satisfied.
+            if (! filled($answers[$attribute] ?? null)) {
                 return false;
             }
 
