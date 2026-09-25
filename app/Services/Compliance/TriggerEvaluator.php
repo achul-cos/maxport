@@ -23,7 +23,7 @@ namespace App\Services\Compliance;
  */
 class TriggerEvaluator
 {
-    private const OPERATORS = ['==', '!=', '<=', '>=', '<', '>'];
+    private const array OPERATORS = ['==', '!=', '<=', '>=', '<', '>'];
 
     /**
      * @param  array<string, mixed>  $answers

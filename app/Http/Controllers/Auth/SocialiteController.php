@@ -16,7 +16,7 @@ class SocialiteController extends Controller
     /**
      * Provider yang boleh dipakai. Ditambah di sini kalau nanti ada provider lain.
      */
-    private const PROVIDERS = ['google'];
+    private const array PROVIDERS = ['google'];
 
     public function redirect(string $provider): RedirectResponse
     {

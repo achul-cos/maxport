@@ -30,7 +30,7 @@ use Illuminate\View\View;
  */
 class ProductScreeningController extends Controller
 {
-    private const CATEGORIES = [
+    private const array CATEGORIES = [
         ['key' => 'electrical-machines', 'name' => 'Electrical Machines', 'description' => 'Motors, inverters & apparatus', 'available' => false],
         ['key' => 'telecommunications', 'name' => 'Telecommunications', 'description' => 'Routers, switches & antennas', 'available' => false],
         ['key' => 'semiconductors', 'name' => 'Semiconductor Devices', 'description' => 'ICs, diodes & sensor chips', 'available' => false],
@@ -38,7 +38,7 @@ class ProductScreeningController extends Controller
         ['key' => 'wires-cables', 'name' => 'Insulated Wires / Cables', 'description' => 'Power, data & control cables', 'available' => true],
     ];
 
-    private const MATERIALS = [
+    private const array MATERIALS = [
         'electrical-machines' => [],
         'telecommunications' => [],
         'semiconductors' => [],

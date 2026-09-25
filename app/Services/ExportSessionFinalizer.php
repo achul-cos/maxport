@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\Session;
  */
 class ExportSessionFinalizer
 {
-    private const SESSION_KEY = 'pending_export_session_id';
+    private const string SESSION_KEY = 'pending_export_session_id';
 
     public function __construct(
         private readonly ComplianceEngine $engine,

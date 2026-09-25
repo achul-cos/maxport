@@ -6,6 +6,7 @@ use App\Contracts\ComplianceEngine;
 use App\Exceptions\ComplianceEngineException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Override;
 
 /**
  * Calls the Google Gemini Interactions API (generativelanguage.googleapis.com/v1beta2/interactions)
@@ -28,8 +29,9 @@ use Illuminate\Support\Facades\Http;
  */
 class GeminiComplianceEngine implements ComplianceEngine
 {
-    private const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta2/interactions';
+    private const string ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta2/interactions';
 
+    #[Override]
     public function generateQuestionnaire(string $categoryKey, string $categoryName, string $material): array
     {
         $schema = [
@@ -74,6 +76,7 @@ class GeminiComplianceEngine implements ComplianceEngine
         return ['questions' => $data['questions']];
     }
 
+    #[Override]
     public function evaluate(string $categoryKey, string $categoryName, string $material, array $questions, array $answers): array
     {
         $schema = [
@@ -160,15 +163,11 @@ class GeminiComplianceEngine implements ComplianceEngine
         $text = collect($response->json('steps', []))
             ->firstWhere('type', 'model_output')['content'][0]['text'] ?? null;
 
-        if (! is_string($text) || $text === '') {
-            throw new ComplianceEngineException('Gemini response did not include a model_output text part.');
+        if (! is_string($text) || $text === '' || ! json_validate($text)) {
+            throw new ComplianceEngineException('Gemini response did not include valid JSON text.');
         }
 
         $decoded = json_decode($text, true);
-
-        if (! is_array($decoded)) {
-            throw new ComplianceEngineException('Gemini response text was not valid JSON.');
-        }
 
         return $decoded;
     }

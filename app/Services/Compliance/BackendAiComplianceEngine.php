@@ -4,6 +4,7 @@ namespace App\Services\Compliance;
 
 use App\Contracts\ComplianceEngine;
 use App\Exceptions\ScreeningNotAvailableException;
+use Override;
 
 /**
  * Sources questions and the candidate-classification verdict from the AI
@@ -28,9 +29,9 @@ use App\Exceptions\ScreeningNotAvailableException;
  */
 class BackendAiComplianceEngine implements ComplianceEngine
 {
-    private const SUPPORTED_CATEGORY = 'wires-cables';
+    private const string SUPPORTED_CATEGORY = 'wires-cables';
 
-    private const SUPPORTED_MATERIAL = 'USB-C Cable';
+    private const string SUPPORTED_MATERIAL = 'USB-C Cable';
 
     public function __construct(private readonly BackendAiDataset $dataset, private readonly TriggerEvaluator $trigger) {}
 
@@ -39,6 +40,7 @@ class BackendAiComplianceEngine implements ComplianceEngine
         return $categoryKey === self::SUPPORTED_CATEGORY && $material === self::SUPPORTED_MATERIAL;
     }
 
+    #[Override]
     public function generateQuestionnaire(string $categoryKey, string $categoryName, string $material): array
     {
         $this->ensureAvailable($categoryKey, $material);
@@ -52,6 +54,7 @@ class BackendAiComplianceEngine implements ComplianceEngine
         return ['questions' => $questions];
     }
 
+    #[Override]
     public function evaluate(string $categoryKey, string $categoryName, string $material, array $questions, array $answers): array
     {
         $this->ensureAvailable($categoryKey, $material);

@@ -19,9 +19,9 @@ use Illuminate\Support\Facades\File;
  */
 class BackendAiDataset
 {
-    private const BASE_PATH = 'backend-ai/usb-c-cable-dataset';
+    private const string BASE_PATH = 'backend-ai/usb-c-cable-dataset';
 
-    private const TTL_SECONDS = 300;
+    private const int TTL_SECONDS = 300;
 
     /** @return array<int, array<string, mixed>> */
     public function clarificationQuestions(): array
@@ -68,13 +68,13 @@ class BackendAiDataset
                 throw new \RuntimeException("backend-ai dataset file missing: {$filename}. Expected at {$path}.");
             }
 
-            $decoded = json_decode(File::get($path), associative: true);
+            $content = File::get($path);
 
-            if (! is_array($decoded)) {
+            if (! json_validate($content)) {
                 throw new \RuntimeException("backend-ai dataset file is not valid JSON: {$filename}.");
             }
 
-            return $decoded;
+            return json_decode($content, associative: true);
         });
     }
 }

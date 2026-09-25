@@ -10,12 +10,14 @@ use App\Services\Compliance\BackendAiComplianceEngine;
 use App\Services\Compliance\GeminiComplianceEngine;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Override;
 
 class AppServiceProvider extends ServiceProvider
 {
     /**
      * Register any application services.
      */
+    #[Override]
     public function register(): void
     {
         $this->app->bind(ComplianceEngine::class, function ($app) {

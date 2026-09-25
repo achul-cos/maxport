@@ -6,6 +6,7 @@ use App\Contracts\ComplianceEngine;
 use App\Exceptions\ComplianceEngineException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Override;
 use Throwable;
 
 /**
@@ -18,10 +19,11 @@ use Throwable;
  */
 class AnthropicComplianceEngine implements ComplianceEngine
 {
-    private const ENDPOINT = 'https://api.anthropic.com/v1/messages';
+    private const string ENDPOINT = 'https://api.anthropic.com/v1/messages';
 
-    private const API_VERSION = '2023-06-01';
+    private const string API_VERSION = '2023-06-01';
 
+    #[Override]
     public function generateQuestionnaire(string $categoryKey, string $categoryName, string $material): array
     {
         $tool = [
@@ -69,6 +71,7 @@ class AnthropicComplianceEngine implements ComplianceEngine
         return ['questions' => $input['questions']];
     }
 
+    #[Override]
     public function evaluate(string $categoryKey, string $categoryName, string $material, array $questions, array $answers): array
     {
         $tool = [
