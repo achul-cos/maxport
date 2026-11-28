@@ -1,18 +1,6 @@
 <?php
 
 return [
-
-    /*
-    |--------------------------------------------------------------------------
-    | Navigasi Aplikasi
-    |--------------------------------------------------------------------------
-    |
-    | Satu sumber kebenaran untuk sidebar dan top nav, supaya urutan, label,
-    | dan ikon selalu sama di semua tempat. Item tanpa "route" ditampilkan
-    | sebagai menu yang belum aktif (tahap pengembangan berikutnya).
-    |
-    */
-
     'nav' => [
         [
             'label' => 'Dashboard',
@@ -21,30 +9,35 @@ return [
             'pattern' => 'dashboard',
         ],
         [
-            'label' => 'Products',
+            'label' => 'Product Identification',
             'icon' => 'box',
             'route' => 'products.create',
-            'pattern' => 'products*',
+            'pattern' => 'products.*',
         ],
         [
-            'label' => 'Verification',
+            'label' => 'Export Documents',
+            'icon' => 'file-check',
+            'route' => null,
+            'pattern' => 'documents.*',
+        ],
+        [
+            'label' => 'Document Screening',
             'icon' => 'shield-check',
             'route' => null,
-            'pattern' => 'verification*',
+            'pattern' => 'screening.*',
         ],
         [
-            'label' => 'History',
+            'label' => 'Classification History',
             'icon' => 'history',
             'route' => 'history.index',
-            'pattern' => 'history*',
+            'pattern' => 'history.*',
         ],
         [
             'label' => 'Settings',
             'icon' => 'settings',
             'route' => 'profile.edit',
-            'pattern' => 'profile*',
+            'pattern' => 'profile.*',
             'sidebar_only' => true,
         ],
     ],
-
 ];

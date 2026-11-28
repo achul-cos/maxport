@@ -73,6 +73,18 @@ class BackendAiComplianceEngine implements ComplianceEngine
         ];
     }
 
+    /**
+     * Structured candidate result for the Product UI. Uses the SAME rule branch
+     * as evaluate() and the original USB-C backend; nothing is guessed by the UI.
+     * HS suggestions from this method are NOT customs rulings or verified codes.
+     *
+     * @return array{status:string,heading:?string,subheading:?string,hs:?string,summary:string}
+     */
+    public function candidateClassification(array $answers): array
+    {
+        return $this->classify($answers);
+    }
+
     private function ensureAvailable(string $categoryKey, string $material): void
     {
         if (! $this->isAvailable($categoryKey, $material)) {

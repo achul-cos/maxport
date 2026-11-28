@@ -2,200 +2,771 @@
 
 namespace App\Http\Controllers;
 
-use App\Contracts\ComplianceEngine;
-use App\Exceptions\ComplianceEngineException;
-use App\Exceptions\ScreeningNotAvailableException;
-use App\Models\ExportSession;
-use App\Services\ExportSessionFinalizer;
+use App\Models\ProductExportCase;
+use App\Services\Products\AvailableProductCatalog;
+use App\Services\Products\ProductTechnicalEligibility;
+use App\Services\Products\UsbCBackendIntegration;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
-/**
- * The whole Category → Questionnaire flow is open to guests (see
- * routes/web.php) — someone can try MAXPORT's core feature before ever
- * creating an account. Their session is tracked via guest_token, tied to
- * their browser's Laravel session ID (ExportSessionPolicy). Only submit()
- * requires an account, since that's the point of the flow where there's
- * something worth saving to a profile: the compliance verdict.
- *
- * Only Insulated Wires/Cables → USB-C Cable has a real questionnaire behind
- * it (backend-ai/usb-c-cable-dataset/, via BackendAiComplianceEngine) —
- * every other category/material is marked unavailable here and shown as
- * "Coming Soon" rather than silently falling back to placeholder content.
- * Keep this list's `available` flags in sync with
- * BackendAiComplianceEngine::isAvailable().
- */
 class ProductScreeningController extends Controller
 {
-    private const array CATEGORIES = [
-        ['key' => 'electrical-machines', 'name' => 'Electrical Machines', 'description' => 'Motors, inverters & apparatus', 'available' => false],
-        ['key' => 'telecommunications', 'name' => 'Telecommunications', 'description' => 'Routers, switches & antennas', 'available' => false],
-        ['key' => 'semiconductors', 'name' => 'Semiconductor Devices', 'description' => 'ICs, diodes & sensor chips', 'available' => false],
-        ['key' => 'capacitors', 'name' => 'Electrical Capacitors', 'description' => 'Ceramic, film & electrolytic', 'available' => false],
-        ['key' => 'wires-cables', 'name' => 'Insulated Wires / Cables', 'description' => 'Power, data & control cables', 'available' => true],
-    ];
-
-    private const array MATERIALS = [
-        'electrical-machines' => [],
-        'telecommunications' => [],
-        'semiconductors' => [],
-        'capacitors' => [],
-        'wires-cables' => [
-            ['name' => 'USB-C Cable', 'available' => true],
-            ['name' => 'PVC Insulated Cable', 'available' => false],
-            ['name' => 'XLPE Insulated Cable', 'available' => false],
-            ['name' => 'Rubber Insulated Cable', 'available' => false],
-            ['name' => 'Fiber Optic Cable', 'available' => false],
-        ],
-    ];
-
-    public function __construct(
-        private readonly ComplianceEngine $engine,
-        private readonly ExportSessionFinalizer $finalizer,
-    ) {}
-
-    /**
-     * Step 1 — pick a category and material. Nothing is persisted yet; the
-     * session is only created once the AI engine has produced a questionnaire
-     * (see store()), so an abandoned category pick never litters the history.
-     */
-    public function create(): View
+    private function findCase(Request $request, string $caseId): ProductExportCase
     {
-        return view('products.create', [
-            'categories' => self::CATEGORIES,
-            'materialsByCategory' => self::MATERIALS,
-        ]);
+        return ProductExportCase::with('product.category')
+            ->where('id', $caseId)
+            ->where('user_id', $request->user()->id)
+            ->firstOrFail();
     }
 
-    /**
-     * Creates the session and asks the compliance engine for its
-     * questionnaire, then redirects into the resumable session view. Works
-     * for guests (user_id null, ownership via guest_token) and logged-in
-     * users alike.
-     */
-    public function store(Request $request): RedirectResponse
+    public function create(AvailableProductCatalog $catalog): View
     {
-        $data = $request->validate([
-            'category_key' => ['required', 'string', 'in:'.implode(',', array_column(self::CATEGORIES, 'key'))],
-            'material' => ['required', 'string', 'max:255'],
+        $categories = $catalog->categories();
+
+        return view('products.create', compact('categories'));
+    }
+
+    public function store(
+        Request $request,
+        AvailableProductCatalog $catalog
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'product_id' => ['required', 'integer'],
         ]);
 
-        $category = collect(self::CATEGORIES)->firstWhere('key', $data['category_key']);
-        $material = collect(self::MATERIALS[$data['category_key']] ?? [])->firstWhere('name', $data['material']);
+        $product = $catalog->query()
+            ->whereKey($validated['product_id'])
+            ->first();
 
-        if (! $category['available'] || ! $material || ! $material['available']) {
-            return back()->withInput()->withErrors([
-                'material' => "{$data['material']} isn't available for screening yet — the rule engine currently only covers USB-C cables.",
+        if (!$product) {
+            throw ValidationException::withMessages([
+                'product_id' => 'This product is not currently available for automatic HS classification. Please select an available product.',
             ]);
         }
 
-        try {
-            $questionnaire = $this->engine->generateQuestionnaire($category['key'], $category['name'], $data['material']);
-        } catch (ScreeningNotAvailableException $e) {
-            report($e);
-
-            return back()->withInput()->withErrors([
-                'material' => "{$data['material']} isn't available for screening yet.",
-            ]);
-        } catch (ComplianceEngineException $e) {
-            report($e);
-
-            return back()->withInput()->withErrors([
-                'material' => "Couldn't prepare the questionnaire right now. Please try again in a moment.",
-            ]);
-        }
-
-        $user = $request->user();
-
-        $session = ExportSession::create([
-            'user_id' => $user?->id,
-            'guest_token' => $user ? null : Session::getId(),
-            'category_key' => $category['key'],
-            'category_name' => $category['name'],
-            'material' => $data['material'],
-            'status' => 'in_progress',
-            'questions' => $questionnaire['questions'],
-            'answers' => [],
-            'engine' => config('compliance.driver'),
+        $exportCase = ProductExportCase::create([
+            'user_id' => $request->user()->id,
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'product_description' => $product->description,
+            'status' => 'draft',
+            'current_step' => 2,
         ]);
 
-        return redirect()->route('products.show', $session);
+        return redirect()->route('products.show', $exportCase->id);
     }
 
-    /**
-     * Resumable session view: renders the questionnaire (pre-filled with any
-     * previously saved answers) while in_progress, or the verdict once
-     * completed. This is the URL a user returns to from History, or that a
-     * guest gets redirected back to right after claiming their session.
-     */
-    public function show(Request $request, ExportSession $session): View
+    public function show(Request $request, string $caseId): View
     {
-        $this->authorize('view', $session);
+        $exportCase = $this->findCase($request, $caseId);
 
-        return view('products.show', ['session' => $session]);
+        $isUsbC = $exportCase->product->slug === 'usb-c-cable';
+
+        $questions = $isUsbC
+            ? app(UsbCBackendIntegration::class)->questions()
+            : ($exportCase->product->questions ?? []);
+
+        $unsupportedOptions = app(ProductTechnicalEligibility::class)
+            ->unsupportedChoices($exportCase->product);
+
+        return view('products.show', compact(
+            'exportCase',
+            'questions',
+            'isUsbC',
+            'unsupportedOptions'
+        ));
     }
 
-    /**
-     * Lightweight autosave for partial answers, called as the user answers
-     * each question — so leaving mid-questionnaire and coming back later
-     * resumes exactly where they left off, not just at the last full step.
-     */
-    public function saveProgress(Request $request, ExportSession $session): Response
-    {
-        $this->authorize('update', $session);
+    public function saveTechnical(
+        Request $request,
+        string $caseId
+    ): RedirectResponse {
+        $exportCase = $this->findCase($request, $caseId);
 
-        $data = $request->validate(['answers' => ['array']]);
+        $product = $exportCase->product;
 
-        $session->update(['answers' => $data['answers'] ?? []]);
+        $validated = $request->validate([
+            'product_name' => [
+                'required',
+                'string',
+                'min:2',
+                'max:255',
+            ],
+            'product_description' => [
+                'required',
+                'string',
+                'min:5',
+                'max:3000',
+            ],
+            'technical' => [
+                'required',
+                'array',
+            ],
+        ]);
 
-        return response()->noContent();
+        $submitted = $validated['technical'];
+
+        $attributes = $product->slug === 'usb-c-cable'
+            ? app(UsbCBackendIntegration::class)
+                ->validatedAnswers($submitted)
+            : $this->validatedCatalogAnswers(
+                $product->questions ?? [],
+                $submitted
+            );
+
+        $exportCase->fill([
+            'product_name' => $validated['product_name'],
+            'product_description' => $validated['product_description'],
+            'technical_answers' => $attributes,
+            'classification_result' => null,
+            'classified_at' => null,
+            'status' => 'draft',
+            'current_step' => 2,
+        ]);
+
+        $exportCase->save();
+
+        $eligibility = app(ProductTechnicalEligibility::class);
+
+        $preflight = $eligibility->assess(
+            $exportCase->load('product.category')
+        );
+
+        $exportCase->update([
+            'classification_result' => $preflight,
+        ]);
+
+        if (!$eligibility->canProceed($preflight)) {
+            return redirect()
+                ->route('products.show', $exportCase->id)
+                ->with(
+                    'classification_feedback',
+                    $eligibility->feedback($preflight)
+                );
+        }
+
+        $exportCase->update([
+            'current_step' => 3,
+        ]);
+
+        return redirect()->route(
+            'products.exporter',
+            $exportCase->id
+        );
     }
 
-    /**
-     * Final submission. Logged-in users get scored immediately. A guest gets
-     * sent to create an account first — their answers are already saved (via
-     * saveProgress autosave), so ExportSessionFinalizer::claimPending() picks
-     * this exact session back up right after they authenticate and scores it
-     * then, landing them straight on the result.
-     */
-    public function submit(Request $request, ExportSession $session): RedirectResponse
-    {
-        $this->authorize('update', $session);
+    private function validatedCatalogAnswers(
+        array $questions,
+        array $input
+    ): array {
+        $rules = [];
+        $fixed = [];
 
-        $data = $request->validate(['answers' => ['required', 'array']]);
+        foreach ($questions as $question) {
+            $key = $question['key'] ?? null;
 
-        $missing = $this->finalizer->missingAnswers($session->questions, $data['answers']);
+            if (!is_string($key) || $key === '') {
+                continue;
+            }
 
-        if (! empty($missing)) {
-            return back()->withInput()->withErrors([
-                'submit' => 'Please answer every question before submitting.',
+            $dependsOn = $question['depends_on'] ?? null;
+            $dependsValue = $question['depends_value'] ?? null;
+
+            if (
+                $dependsOn &&
+                ($input[$dependsOn] ?? null) !== $dependsValue
+            ) {
+                continue;
+            }
+
+            $type = $question['type'] ?? 'text';
+            $required = (bool) ($question['required'] ?? true);
+
+            $rule = [
+                $required ? 'required' : 'nullable',
+            ];
+
+            if (in_array($type, ['select', 'enum'], true)) {
+                $options = $question['options'] ?? [];
+
+                $values = array_is_list($options)
+                    ? array_column($options, 'value')
+                    : array_keys($options);
+
+                if (count($values) === 1) {
+                    $only = (string) $values[0];
+
+                    if (
+                        array_key_exists($key, $input)
+                        && (string) $input[$key] !== $only
+                    ) {
+                        throw ValidationException::withMessages([
+                            'technical.' . $key =>
+                                'The product specifications do not match the selected product type.',
+                        ]);
+                    }
+
+                    $input[$key] = $only;
+                    $fixed[$key] = $only;
+                }
+
+                $rule[] = Rule::in($values);
+            } elseif (
+                in_array(
+                    $type,
+                    ['boolean', 'boolean_plus_text'],
+                    true
+                )
+            ) {
+                $rule[] = Rule::in(['yes', 'no']);
+
+                if ($type === 'boolean_plus_text') {
+                    $rules[$key . '_detail'] = [
+                        ($input[$key] ?? null) === 'yes'
+                            ? 'required'
+                            : 'nullable',
+                        'string',
+                        'max:1000',
+                    ];
+                }
+            } elseif (
+                in_array($type, ['number', 'integer'], true)
+            ) {
+                $rule[] = $type === 'integer'
+                    ? 'integer'
+                    : 'numeric';
+
+                $rule[] = 'gt:0';
+
+                $rule[] = 'max:' . (
+                    $question['max'] ?? 100000000
+                );
+            } else {
+                $rule[] = 'string';
+                $rule[] = 'max:1000';
+            }
+
+            $rules[$key] = $rule;
+        }
+
+        if ($rules === []) {
+            throw ValidationException::withMessages([
+                'technical' =>
+                    'The technical questionnaire is not available for this product.',
             ]);
         }
 
-        $session->update(['answers' => $data['answers']]);
+        $answers = Validator::make(
+            $input,
+            $rules
+        )->validate();
 
-        if (! $request->user()) {
-            ExportSessionFinalizer::remember($session);
+        return array_replace($answers, $fixed);
+    }
 
-            return redirect()->route('register')->with(
-                'status',
-                "You're all set! Create a free account to see your compliance result.",
+    private function hasEarlyCandidate(
+        ProductExportCase $exportCase
+    ): bool {
+        return app(ProductTechnicalEligibility::class)
+            ->canProceed(
+                $exportCase->classification_result ?? []
+            );
+    }
+
+    public function exporter(
+        Request $request,
+        string $caseId
+    ): View|RedirectResponse {
+        $exportCase = $this->findCase($request, $caseId);
+
+        if (
+            !$exportCase->technical_answers ||
+            !$this->hasEarlyCandidate($exportCase)
+        ) {
+            return redirect()->route(
+                'products.show',
+                $caseId
             );
         }
 
-        try {
-            $this->finalizer->finalize($session, $data['answers']);
-        } catch (ComplianceEngineException $e) {
-            report($e);
+        return view(
+            'products.exporter',
+            compact('exportCase')
+        );
+    }
 
-            return back()->withErrors([
-                'submit' => "Couldn't score your submission right now. Please try again in a moment.",
+    public function saveExporter(
+        Request $request,
+        string $caseId
+    ): RedirectResponse {
+        $exportCase = $this->findCase($request, $caseId);
+
+        if (
+            !$exportCase->technical_answers ||
+            !$this->hasEarlyCandidate($exportCase)
+        ) {
+            return redirect()->route(
+                'products.show',
+                $caseId
+            );
+        }
+
+        $validated = $request->validate([
+            'business_name' => [
+                'required',
+                'string',
+                'max:200',
+            ],
+            'business_address' => [
+                'required',
+                'string',
+                'max:1000',
+            ],
+            'identity_type' => [
+                'required',
+                Rule::in(['NIB', 'NPWP']),
+            ],
+            'identity_number' => [
+                'required',
+                'string',
+                'regex:/^[0-9]{13,16}$/',
+            ],
+            'contact_email' => [
+                'required',
+                'email:rfc',
+                'max:254',
+            ],
+            'contact_phone' => [
+                'required',
+                'string',
+                'regex:/^\+?[0-9\s()\-]{7,25}$/',
+            ],
+        ]);
+
+        $digits = strlen(
+            $validated['identity_number']
+        );
+
+        if (
+            (
+                $validated['identity_type'] === 'NIB'
+                && $digits !== 13
+            )
+            ||
+            (
+                $validated['identity_type'] === 'NPWP'
+                && !in_array(
+                    $digits,
+                    [15, 16],
+                    true
+                )
+            )
+        ) {
+            throw ValidationException::withMessages([
+                'identity_number' =>
+                    'An NIB must contain 13 digits, and an NPWP must contain 15 or 16 digits.',
             ]);
         }
 
-        return redirect()->route('products.show', $session);
+        $exportCase->update([
+            'exporter_information' => $validated,
+            'current_step' => max(
+                (int) $exportCase->current_step,
+                4
+            ),
+        ]);
+
+        return redirect()->route(
+            'products.shipment',
+            $exportCase->id
+        );
+    }
+
+    public function shipment(
+        Request $request,
+        string $caseId
+    ): View|RedirectResponse {
+        $exportCase = $this->findCase($request, $caseId);
+
+        if (!$this->hasEarlyCandidate($exportCase)) {
+            return redirect()->route(
+                'products.show',
+                $caseId
+            );
+        }
+
+        if (!$exportCase->exporter_information) {
+            return redirect()->route(
+                'products.exporter',
+                $caseId
+            );
+        }
+
+        return view(
+            'products.shipment',
+            compact('exportCase')
+        );
+    }
+
+    public function saveShipment(
+        Request $request,
+        string $caseId
+    ): RedirectResponse {
+        $exportCase = $this->findCase($request, $caseId);
+
+        if (!$this->hasEarlyCandidate($exportCase)) {
+            return redirect()->route(
+                'products.show',
+                $caseId
+            );
+        }
+
+        if (!$exportCase->exporter_information) {
+            return redirect()->route(
+                'products.exporter',
+                $caseId
+            );
+        }
+
+        $validator = Validator::make(
+            $request->all(),
+            [
+                'quantity' => [
+                    'required',
+                    'numeric',
+                    'gt:0',
+                    'max:999999999',
+                ],
+                'quantity_unit' => [
+                    'required',
+                    Rule::in([
+                        'PCS',
+                        'KG',
+                        'BOX',
+                        'SET',
+                        'CARTON',
+                        'UNIT',
+                    ]),
+                ],
+                'net_weight_kg' => [
+                    'required',
+                    'numeric',
+                    'min:0',
+                    'max:999999999',
+                ],
+                'gross_weight_kg' => [
+                    'required',
+                    'numeric',
+                    'min:0',
+                    'max:999999999',
+                ],
+                'packaging_type' => [
+                    'required',
+                    Rule::in([
+                        'karton',
+                        'palet',
+                        'peti',
+                        'karung',
+                        'lainnya',
+                    ]),
+                ],
+                'length_cm' => [
+                    'nullable',
+                    'numeric',
+                    'gt:0',
+                    'max:999999',
+                ],
+                'width_cm' => [
+                    'nullable',
+                    'numeric',
+                    'gt:0',
+                    'max:999999',
+                ],
+                'height_cm' => [
+                    'nullable',
+                    'numeric',
+                    'gt:0',
+                    'max:999999',
+                ],
+                'unit_price' => [
+                    'required',
+                    'numeric',
+                    'min:0',
+                    'max:999999999999',
+                ],
+                'currency' => [
+                    'required',
+                    Rule::in([
+                        'IDR',
+                        'USD',
+                        'SGD',
+                    ]),
+                ],
+                'buyer_unknown' => [
+                    'nullable',
+                    'boolean',
+                ],
+                'buyer_name' => [
+                    'required_unless:buyer_unknown,1',
+                    'nullable',
+                    'string',
+                    'max:200',
+                ],
+                'buyer_address' => [
+                    'required_unless:buyer_unknown,1',
+                    'nullable',
+                    'string',
+                    'max:1000',
+                ],
+                'incoterm' => [
+                    'required',
+                    Rule::in([
+                        'FOB',
+                        'CIF',
+                        'CFR',
+                    ]),
+                ],
+                'incoterm_place' => [
+                    'required',
+                    'string',
+                    'max:180',
+                ],
+                'payment_method' => [
+                    'required',
+                    Rule::in([
+                        'TT',
+                        'LC',
+                        'DP',
+                        'OPEN_ACCOUNT',
+                        'OTHER',
+                    ]),
+                ],
+            ]
+        );
+
+        $validator->after(
+            function ($validator) use ($request) {
+                $net = $request->input(
+                    'net_weight_kg'
+                );
+
+                $gross = $request->input(
+                    'gross_weight_kg'
+                );
+
+                if (
+                    is_numeric($net)
+                    && is_numeric($gross)
+                    && (float) $net > (float) $gross
+                ) {
+                    $validator->errors()->add(
+                        'gross_weight_kg',
+                        'Gross weight must not be less than net weight.'
+                    );
+                }
+
+                $dimensions = [
+                    $request->input('length_cm'),
+                    $request->input('width_cm'),
+                    $request->input('height_cm'),
+                ];
+
+                $count = count(
+                    array_filter(
+                        $dimensions,
+                        fn ($value) =>
+                            $value !== null
+                            && $value !== ''
+                    )
+                );
+
+                if ($count > 0 && $count < 3) {
+                    $validator->errors()->add(
+                        'length_cm',
+                        'Please enter all three package dimensions or leave all three blank.'
+                    );
+                }
+            }
+        );
+
+        $validated = $validator->validate();
+
+        $validated['buyer_unknown'] = (bool) (
+            $validated['buyer_unknown'] ?? false
+        );
+
+        if ($validated['buyer_unknown']) {
+            $validated['buyer_name'] = null;
+            $validated['buyer_address'] = null;
+        }
+
+        $exportCase->update([
+            'shipment_information' => $validated,
+            'current_step' => 5,
+        ]);
+
+        return redirect()->route(
+            'products.processing',
+            $exportCase->id
+        );
+    }
+
+    public function processing(
+        Request $request,
+        string $caseId
+    ): View|RedirectResponse {
+        $exportCase = $this->findCase($request, $caseId);
+
+        if (
+            !$exportCase->technical_answers ||
+            !$this->hasEarlyCandidate($exportCase)
+        ) {
+            return redirect()->route(
+                'products.show',
+                $caseId
+            );
+        }
+
+        if (!$exportCase->exporter_information) {
+            return redirect()->route(
+                'products.exporter',
+                $caseId
+            );
+        }
+
+        if (!$exportCase->shipment_information) {
+            return redirect()->route(
+                'products.shipment',
+                $caseId
+            );
+        }
+
+        return view(
+            'products.processing',
+            compact('exportCase')
+        );
+    }
+
+    public function classify(
+        Request $request,
+        string $caseId
+    ): RedirectResponse {
+        $exportCase = $this->findCase($request, $caseId);
+
+        if (
+            !$exportCase->technical_answers ||
+            !$this->hasEarlyCandidate($exportCase)
+        ) {
+            return redirect()->route(
+                'products.show',
+                $caseId
+            );
+        }
+
+        if (!$exportCase->exporter_information) {
+            return redirect()->route(
+                'products.exporter',
+                $caseId
+            );
+        }
+
+        if (!$exportCase->shipment_information) {
+            return redirect()->route(
+                'products.shipment',
+                $caseId
+            );
+        }
+
+        $eligibility = app(
+            ProductTechnicalEligibility::class
+        );
+
+        $result = $eligibility->assess($exportCase);
+
+        if (!$eligibility->canProceed($result)) {
+            $exportCase->update([
+                'classification_result' => $result,
+                'classified_at' => null,
+                'status' => 'draft',
+                'current_step' => 2,
+            ]);
+
+            return redirect()
+                ->route('products.show', $caseId)
+                ->with(
+                    'classification_feedback',
+                    $eligibility->feedback($result)
+                );
+        }
+
+        $isUsbC =
+            $exportCase->product->slug === 'usb-c-cable';
+
+        $datasetPath = base_path(
+            'backend-ai/usb-c-cable-dataset/03_classification_rules.json'
+        );
+
+        $exportCase->update([
+            'classification_result' => $result,
+            'classified_at' => now(),
+            'status' => 'completed',
+            'current_step' => 6,
+            'backend_engine' => $isUsbC
+                ? 'usb_c_php_dataset'
+                : 'product_catalog_rule_based',
+            'backend_dataset_hash' =>
+                $isUsbC && is_file($datasetPath)
+                    ? hash_file('sha256', $datasetPath)
+                    : null,
+        ]);
+
+        return redirect()->route(
+            'products.result',
+            $exportCase->id
+        );
+    }
+
+    public function result(
+        Request $request,
+        string $caseId
+    ): View|RedirectResponse {
+        $exportCase = $this->findCase($request, $caseId);
+
+        if (
+            !$exportCase->classification_result ||
+            $exportCase->status !== 'completed'
+        ) {
+            return redirect()->route(
+                'products.show',
+                $caseId
+            );
+        }
+
+        return view(
+            'products.result',
+            compact('exportCase')
+        );
+    }
+
+    public function history(Request $request): View
+    {
+        $cases = ProductExportCase::with(
+            'product.category'
+        )
+            ->where(
+                'user_id',
+                $request->user()->id
+            )
+            ->orderByDesc('updated_at')
+            ->paginate(10);
+
+        return view(
+            'history.index',
+            compact('cases')
+        );
     }
 }

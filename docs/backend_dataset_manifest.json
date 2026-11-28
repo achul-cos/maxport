@@ -1,0 +1,17 @@
+[
+  {
+    "path": "backend-ai/usb-c-cable-dataset/02_clarification_questions.json",
+    "sha256_original_upload": "feb00a30895d75294880b61fd6db5b2376313e926afa7b9dfe7fbc47a1fd100e",
+    "note": "Harus tetap ada di folder proyek; tidak diubah paket ini"
+  },
+  {
+    "path": "backend-ai/usb-c-cable-dataset/03_classification_rules.json",
+    "sha256_original_upload": "d7f39f847e2924803119faf4b667906f6d16c0377ea14a6ece1a608eab1d47cc",
+    "note": "Harus tetap ada di folder proyek; tidak diubah paket ini"
+  },
+  {
+    "path": "backend-ai/usb-c-cable-dataset/07_sources.json",
+    "sha256_original_upload": "1d097522624de49eec009189e1bc30709092fea780b9b7c813e7bdc1035c2091",
+    "note": "Harus tetap ada di folder proyek; tidak diubah paket ini"
+  }
+]

@@ -1,66 +1,105 @@
-<x-app-layout>
-    <x-slot:title>History</x-slot:title>
+@extends('products.layout')
 
-    <x-slot:header>
-        <div class="mx-auto flex max-w-5xl items-center gap-3">
-            <a href="{{ route('dashboard') }}" class="btn-ghost !px-2" aria-label="Back">
-                <x-icon name="arrow-left" />
-            </a>
-            <h1 class="text-lg font-bold tracking-tight text-ink">Export History</h1>
-        </div>
-    </x-slot:header>
+@section('page_title', 'Classification History')
+@section('subtitle', 'View your saved product classifications.')
 
-    <x-card title="All Screenings" padding="p-0">
-        <x-slot:actions>
-            <a href="{{ route('products.create') }}" class="font-semibold text-brand-600 hover:text-brand-700">New Export</a>
-        </x-slot:actions>
+@section('content')
+<div class="card">
+    <h2>Product Classification History</h2>
 
-        @if ($sessions->isEmpty())
-            <x-empty-state
-                icon="history"
-                title="No screenings yet"
-                description="Start a new export to see it show up here — you can pick it back up any time, even after signing out.">
-                <x-slot:action>
-                    <a href="{{ route('products.create') }}" class="btn-primary">Start Screening</a>
-                </x-slot:action>
-            </x-empty-state>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead>
-                        <tr class="border-b border-line text-left text-xs font-bold uppercase tracking-label text-ink-muted">
-                            <th scope="col" class="px-6 py-3">Product</th>
-                            <th scope="col" class="px-6 py-3">Category</th>
-                            <th scope="col" class="px-6 py-3">Updated</th>
-                            <th scope="col" class="px-6 py-3">Status</th>
-                            <th scope="col" class="px-6 py-3"></th>
+    @if($cases->isEmpty())
+        <p class="sub">No classification history yet.</p>
+    @else
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Category</th>
+                        <th>HS Code</th>
+                        <th>Status</th>
+                        <th>Date</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach($cases as $case)
+                        @php
+                            $r = $case->classification_result ?? [];
+
+                            $code = $r['hs_code_8_candidate']
+                                ?? $r['hs_code_8']
+                                ?? null;
+
+                            $hasHs = is_string($code)
+                                && preg_match('/^[0-9]{8}$/', $code);
+
+                            $finished =
+                                $case->status === 'completed'
+                                && $hasHs;
+                        @endphp
+
+                        <tr>
+                            <td>
+                                <strong>
+                                    {{
+                                        $case->product_name
+                                            ?: ($case->product->name ?? 'Product')
+                                    }}
+                                </strong>
+                            </td>
+
+                            <td>
+                                {{ $case->product?->category?->name ?? '—' }}
+                            </td>
+
+                            <td>
+                                {{
+                                    $hasHs
+                                        ? substr($code, 0, 4) . '.' . substr($code, 4, 2) . '.' . substr($code, 6, 2)
+                                        : '—'
+                                }}
+                            </td>
+
+                            <td>
+                                <span class="pill {{ $finished ? 'ok' : 'muted' }}">
+                                    {{ $finished ? 'Completed' : 'Draft' }}
+                                </span>
+                            </td>
+
+                            <td>
+                                {{ $case->updated_at->format('d/m/Y H:i') }}
+                            </td>
+
+                            <td>
+                                <a
+                                    style="color:#135bc7;font-weight:700"
+                                    href="{{ $finished ? route('products.result', $case->id) : route('products.show', $case->id) }}"
+                                >
+                                    Open
+                                </a>
+                            </td>
                         </tr>
-                    </thead>
-                    <tbody class="divide-y divide-line">
-                        @foreach ($sessions as $session)
-                            <tr class="transition hover:bg-surface">
-                                <td class="px-6 py-4 font-medium text-ink">{{ $session->material }}</td>
-                                <td class="px-6 py-4 text-ink-muted">{{ $session->category_name }}</td>
-                                <td class="px-6 py-4 text-ink-muted">{{ $session->updated_at->diffForHumans() }}</td>
-                                <td class="px-6 py-4">
-                                    @if (! $session->isCompleted())
-                                        <x-badge tone="warning">In Progress</x-badge>
-                                    @elseif ($session->passed())
-                                        <x-badge tone="success">Candidate Found</x-badge>
-                                    @else
-                                        <x-badge tone="danger">Needs Review</x-badge>
-                                    @endif
-                                </td>
-                                <td class="px-6 py-4 text-right">
-                                    <a href="{{ route('products.show', $session) }}" class="font-semibold text-brand-600 hover:text-brand-700">
-                                        {{ $session->isCompleted() ? 'View Result' : 'Resume' }}
-                                    </a>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        @endif
-    </x-card>
-</x-app-layout>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+
+        <div style="margin-top:18px">
+            {{ $cases->links() }}
+        </div>
+    @endif
+
+    <div class="actions">
+        <span></span>
+
+        <a
+            class="btn btn-primary"
+            href="{{ route('products.create') }}"
+        >
+            + New Classification
+        </a>
+    </div>
+</div>
+@endsection

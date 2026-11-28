@@ -1,32 +1,30 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\ExportHistoryController;
 use App\Http\Controllers\ProductScreeningController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('home');
 
-Route::get('/dashboard', DashboardController::class)
-    ->middleware('auth')
-    ->name('dashboard');
-
-// Open to guests on purpose: the Category → Questionnaire flow is MAXPORT's
-// core feature and is usable before creating an account. Only the final
-// submit() requires login (see ProductScreeningController + ExportSessionFinalizer).
-Route::get('/products/new', [ProductScreeningController::class, 'create'])->name('products.create');
-Route::post('/products', [ProductScreeningController::class, 'store'])->name('products.store');
-Route::get('/products/{session}', [ProductScreeningController::class, 'show'])->name('products.show');
-Route::patch('/products/{session}/progress', [ProductScreeningController::class, 'saveProgress'])->name('products.progress');
-Route::post('/products/{session}/submit', [ProductScreeningController::class, 'submit'])->name('products.submit');
-
 Route::middleware('auth')->group(function () {
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/products/new', [ProductScreeningController::class, 'create'])->name('products.create');
+    Route::post('/products', [ProductScreeningController::class, 'store'])->name('products.store');
+    Route::get('/products/{caseId}', [ProductScreeningController::class, 'show'])->name('products.show');
+    Route::post('/products/{caseId}/technical', [ProductScreeningController::class, 'saveTechnical'])->name('products.technical.save');
+    Route::get('/products/{caseId}/exporter', [ProductScreeningController::class, 'exporter'])->name('products.exporter');
+    Route::post('/products/{caseId}/exporter', [ProductScreeningController::class, 'saveExporter'])->name('products.exporter.save');
+    Route::get('/products/{caseId}/shipment', [ProductScreeningController::class, 'shipment'])->name('products.shipment');
+    Route::post('/products/{caseId}/shipment', [ProductScreeningController::class, 'saveShipment'])->name('products.shipment.save');
+    Route::get('/products/{caseId}/processing', [ProductScreeningController::class, 'processing'])->name('products.processing');
+    Route::post('/products/{caseId}/classify', [ProductScreeningController::class, 'classify'])->name('products.classify');
+    Route::get('/products/{caseId}/result', [ProductScreeningController::class, 'result'])->name('products.result');
+    Route::get('/history', [ProductScreeningController::class, 'history'])->name('history.index');
+
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-
-    Route::get('/history', [ExportHistoryController::class, 'index'])->name('history.index');
 });
 
 require __DIR__.'/auth.php';
