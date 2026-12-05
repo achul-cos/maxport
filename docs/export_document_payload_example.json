@@ -1,0 +1,50 @@
+{
+  "documentation_only": true,
+  "product_case_id": "uuid-dari-database",
+  "product": {
+    "name": "Kabel USB-C (contoh)",
+    "description": "Deskripsi produk pengguna",
+    "category": "Kabel & Kawat",
+    "technical_attributes": {
+      "connector_present": "yes",
+      "rated_voltage_v": 5
+    },
+    "hs_heading_candidate": "8544",
+    "hs_code_8": null,
+    "hs_status": "candidate_unverified",
+    "hs_code_8_candidate": "85444294",
+    "hs_review_required": true,
+    "hs_rule_id": "CLS004",
+    "hs_reference": null
+  },
+  "exporter": {
+    "business_name": "PT Contoh Saja",
+    "business_address": "Alamat contoh",
+    "identity_type": "NIB",
+    "identity_number": "0000000000000",
+    "contact_email": "demo@example.test",
+    "contact_phone": "+620000000000"
+  },
+  "shipment_and_transaction": {
+    "quantity": 10,
+    "quantity_unit": "PCS",
+    "net_weight_kg": 1,
+    "gross_weight_kg": 1.5,
+    "packaging_type": "karton",
+    "length_cm": 30,
+    "width_cm": 20,
+    "height_cm": 10,
+    "unit_price": 10000,
+    "currency": "IDR",
+    "buyer_unknown": true,
+    "buyer_name": null,
+    "buyer_address": null,
+    "incoterm": "CFR",
+    "incoterm_place": "Singapore",
+    "payment_method": "TT"
+  },
+  "source": {
+    "backend_engine": "usb_c_php_dataset",
+    "backend_dataset_hash": "sha256-diisi-sistem"
+  }
+}
