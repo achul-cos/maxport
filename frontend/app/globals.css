@@ -1,0 +1,198 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/forms";
+
+/*
+ * MAXPORT design tokens, ported from the Laravel app's tailwind.config.js.
+ * Values come from the designer's mockups (Material 3 scheme, source colour
+ * blue #0051D5). Use these tokens instead of raw colours so every page stays
+ * on one theme.
+ */
+@theme {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-50: #eff3ff;
+  --color-brand-100: #dbe1ff; /* primary-container: selected cards/options */
+  --color-brand-200: #bfceff;
+  --color-brand-300: #96aeff;
+  --color-brand-400: #4c82f5;
+  --color-brand-500: #0f5fe0;
+  --color-brand-600: #0051d5; /* PRIMARY */
+  --color-brand-700: #0042ae;
+  --color-brand-800: #003486;
+  --color-brand-900: #002863;
+
+  --color-canvas: #f8fafc;
+  --color-surface: #fcf8fa;
+  --color-surface-raised: #ffffff;
+  --color-surface-sunken: #f6f3f5;
+  --color-surface-field: #eeeaec;
+
+  --color-line: #e3dfe1;
+  --color-line-strong: #cfc9cc;
+
+  --color-hero: #c8c9d6;
+  --color-hero-deep: #b7b9cb;
+
+  --color-ink: #1b1b1d;
+  --color-ink-muted: #45464d;
+  --color-ink-subtle: #757684;
+  --color-ink-navy: #131b2e;
+
+  --color-success-50: #dcfce7;
+  --color-success-100: #bbf7d0;
+  --color-success-500: #3ecc72;
+  --color-success-700: #15803d;
+
+  --color-danger-50: #fff8f7;
+  --color-danger-100: #ffdad6;
+  --color-danger-500: #ba1a1a;
+  --color-danger-600: #a92c33;
+  --color-danger-700: #93000a;
+
+  --color-warning-50: #fff4e5;
+  --color-warning-100: #ffe2bc;
+  --color-warning-500: #c8843c;
+  --color-warning-700: #8a5a16;
+
+  --shadow-card: 0 1px 2px rgba(27, 27, 29, 0.04), 0 1px 3px rgba(27, 27, 29, 0.03);
+  --shadow-lift: 0 8px 24px -12px rgba(27, 27, 29, 0.2);
+  --shadow-button: 0 6px 16px -8px rgba(0, 81, 213, 0.75);
+
+  --tracking-label: 0.08em;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+    font-feature-settings: "cv11", "ss01";
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply tracking-tight text-ink;
+  }
+
+  [type="checkbox"],
+  [type="radio"] {
+    @apply border-line-strong text-brand-600 focus:ring-brand-500/40;
+  }
+
+  ::selection {
+    @apply bg-brand-100 text-ink;
+  }
+}
+
+/* ---- Fields -------------------------------------------------------------- */
+@utility field-label {
+  @apply block text-xs font-bold uppercase tracking-label text-ink;
+}
+
+@utility field-label-plain {
+  @apply block text-sm font-semibold text-ink;
+}
+
+@utility field-filled {
+  @apply block w-full rounded-lg border-transparent bg-surface-field px-4 py-3 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-200 disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+@utility field-outline {
+  @apply block w-full rounded-lg border border-line-strong bg-white px-4 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:ring-2 focus:ring-brand-200 disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+@utility field-error {
+  @apply border-danger-500/70 focus:border-danger-500 focus:ring-danger-500/20;
+}
+
+/* ---- Buttons ------------------------------------------------------------- */
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-600 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+@utility btn-primary {
+  @apply btn bg-brand-600 text-white shadow-button hover:bg-brand-700 active:bg-brand-800;
+}
+
+@utility btn-outline {
+  @apply btn border border-brand-600 bg-white text-brand-600 hover:bg-brand-50 active:bg-brand-100;
+}
+
+@utility btn-secondary {
+  @apply btn border border-line-strong bg-white text-ink hover:bg-surface-sunken active:bg-surface-field;
+}
+
+@utility btn-ghost {
+  @apply btn text-ink-muted hover:bg-surface-sunken hover:text-ink;
+}
+
+@utility btn-danger {
+  @apply btn bg-danger-500 text-white hover:bg-danger-700;
+}
+
+@utility btn-block {
+  @apply w-full py-3;
+}
+
+/* ---- Surfaces ------------------------------------------------------------ */
+@utility card {
+  @apply rounded-2xl border border-line bg-surface-raised shadow-card;
+}
+
+@utility badge {
+  @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold;
+}
+
+@utility badge-neutral {
+  @apply badge bg-surface-field text-ink-muted;
+}
+
+@utility badge-brand {
+  @apply badge bg-brand-100 text-brand-800;
+}
+
+@utility badge-success {
+  @apply badge bg-success-50 text-success-700;
+}
+
+@utility badge-warning {
+  @apply badge bg-warning-50 text-warning-700;
+}
+
+@utility badge-danger {
+  @apply badge bg-danger-100 text-danger-700;
+}
+
+@utility alert {
+  @apply flex items-start gap-4 rounded-2xl px-6 py-5 text-sm;
+}
+
+@utility alert-success {
+  @apply alert bg-success-50 text-success-700;
+}
+
+@utility alert-danger {
+  @apply alert bg-danger-100 text-danger-700;
+}
+
+@utility alert-warning {
+  @apply alert bg-warning-50 text-warning-700;
+}
+
+@utility alert-info {
+  @apply alert bg-brand-50 text-brand-800;
+}
+
+/* ---- App shell navigation ------------------------------------------------ */
+@utility side-link {
+  @apply flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium text-ink-muted transition hover:bg-surface-sunken hover:text-ink;
+}
+
+@utility side-link-active {
+  @apply side-link bg-brand-600 text-white hover:bg-brand-700 hover:text-white;
+}

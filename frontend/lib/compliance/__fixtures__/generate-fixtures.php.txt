@@ -1,0 +1,303 @@
+<?php
+
+/**
+ * Generates golden fixtures from the ORIGINAL Laravel/PHP compliance engine so
+ * the TypeScript port (frontend/lib/compliance) can be checked for exact parity.
+ *
+ * Run once, before Laravel is deleted:  php generate-fixtures.php <outDir>
+ * It boots the real app (no DB needed: cache is forced to "array").
+ */
+
+putenv('CACHE_STORE=array');
+$_ENV['CACHE_STORE'] = $_SERVER['CACHE_STORE'] = 'array';
+putenv('COMPLIANCE_ENGINE=backend_ai');
+$_ENV['COMPLIANCE_ENGINE'] = $_SERVER['COMPLIANCE_ENGINE'] = 'backend_ai';
+
+$root = 'C:/matrix-hackathon';
+$outDir = $argv[1] ?? throw new RuntimeException('usage: php generate-fixtures.php <outDir>');
+if (! is_dir($outDir)) {
+    mkdir($outDir, 0777, true);
+}
+
+require $root.'/vendor/autoload.php';
+$app = require $root.'/bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+use App\Services\Compliance\BackendAiComplianceEngine;
+use App\Services\Compliance\TriggerEvaluator;
+use App\Services\ExportSessionFinalizer;
+
+$engine = $app->make(BackendAiComplianceEngine::class);
+$finalizer = $app->make(ExportSessionFinalizer::class);
+$trigger = $app->make(TriggerEvaluator::class);
+
+const CAT_KEY = 'wires-cables';
+const CAT_NAME = 'Insulated Wires / Cables';
+const MATERIAL = 'USB-C Cable';
+
+const ABSENT = '__absent__';
+
+$questionnaire = $engine->generateQuestionnaire(CAT_KEY, CAT_NAME, MATERIAL);
+$questions = $questionnaire['questions'];
+
+/** Build an answers array, dropping keys whose value is ABSENT. */
+function answers(array $pairs): array
+{
+    return array_filter($pairs, fn ($v) => $v !== ABSENT);
+}
+
+function enc(array $answers): array|stdClass
+{
+    return $answers === [] ? new stdClass : $answers;
+}
+
+function writeJson(string $path, mixed $data, bool $pretty): void
+{
+    $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR;
+    if ($pretty) {
+        $flags |= JSON_PRETTY_PRINT;
+    }
+    file_put_contents($path, json_encode($data, $flags)."\n");
+    echo basename($path).': '.number_format(filesize($path))." bytes\n";
+}
+
+// ---------------------------------------------------------------- evaluate()
+$connector = [true, false, 'true', 'false', 'yes', 'no', '1', '0', 'on', 'off', '', null, 'maybe', 'TRUE', ABSENT];
+$connectorCore = [true, false, 'yes', '', null, ABSENT];
+$voltageCore = [ABSENT, '', '20', '1000', '1001', 'abc'];
+$voltageEdge = [ABSENT, '', 20, 20.5, '5', '1000', '1000.0', '1000.01', '1001', 0, '0', '-5', 'abc', ' 20', '20 ', '0x14', '.5', '1.', '+20', '1,000', '1e3', 'NaN', 'INF'];
+$insulation = [ABSENT, '', 'plastic', 'Plastic', 'PLASTIC', 'PVC', 'rubber', 'paper', 'other', 'unknown', ' plastic'];
+$diameterCore = [ABSENT, '', '5', '19.5', '19.6'];
+$diameterEdge = [ABSENT, '', 0, '0', '4.99', '5', 5.0, '5.01', '19.49', '19.5', 19.5, '19.51', '25', 'abc', ' 5', '5 ', '1e1', '-1'];
+$intendedUse = [ABSENT, '', 'phone charging', 'ATM machine cable', 'Automated Teller upgrade', 'atm', 'ATMOSPHERE sensor'];
+$telecom = [ABSENT, 'true', 'false', 'yes', ''];
+
+$results = [];   // id => result
+$cases = [];     // [answers, id]
+
+$record = function (array $a) use ($engine, $questions, &$results, &$cases) {
+    try {
+        $r = $engine->evaluate(CAT_KEY, CAT_NAME, MATERIAL, $questions, $a);
+    } catch (Throwable $e) {
+        $r = ['error' => get_class($e)];
+    }
+    $id = substr(sha1(json_encode($r, JSON_UNESCAPED_UNICODE)), 0, 10);
+    $results[$id] = $r;
+    $cases[] = ['a' => enc($a), 'r' => $id];
+};
+
+// 1) Main cartesian: connector x voltage x insulation x diameter x intended_use x telecom
+foreach ($connectorCore as $c) {
+    foreach ($voltageCore as $v) {
+        foreach (['plastic', ABSENT, 'PVC', 'rubber', 'paper', 'other'] as $ins) {
+            foreach ($diameterCore as $d) {
+                foreach ([ABSENT, 'ATM machine cable'] as $use) {
+                    foreach ([ABSENT, 'true', 'false'] as $t) {
+                        $record(answers([
+                            'connector_present' => $c,
+                            'voltage_rating_v' => $v,
+                            'insulation_material' => $ins,
+                            'core_diameter_mm' => $d,
+                            'intended_use' => $use,
+                            'telecommunication_use' => $t,
+                        ]));
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 2) One-factor-at-a-time sweeps over the full edge-value sets, against a
+//    "valid candidate" baseline and an "incomplete" baseline.
+$baselines = [
+    ['connector_present' => true, 'voltage_rating_v' => '20', 'insulation_material' => 'plastic', 'core_diameter_mm' => '3'],
+    ['connector_present' => true, 'voltage_rating_v' => '20'],
+    [],
+];
+foreach ($baselines as $base) {
+    foreach ($connector as $c) {
+        $a = $base;
+        if ($c === ABSENT) { unset($a['connector_present']); } else { $a['connector_present'] = $c; }
+        $record($a);
+    }
+    foreach ($voltageEdge as $v) {
+        $a = $base;
+        if ($v === ABSENT) { unset($a['voltage_rating_v']); } else { $a['voltage_rating_v'] = $v; }
+        $record($a);
+    }
+    foreach ($insulation as $i) {
+        $a = $base;
+        if ($i === ABSENT) { unset($a['insulation_material']); } else { $a['insulation_material'] = $i; }
+        $record($a);
+    }
+    foreach ($diameterEdge as $d) {
+        $a = $base;
+        if ($d === ABSENT) { unset($a['core_diameter_mm']); } else { $a['core_diameter_mm'] = $d; }
+        $record($a);
+    }
+    foreach ($intendedUse as $u) {
+        $a = $base;
+        if ($u !== ABSENT) { $a['intended_use'] = $u; }
+        $record($a);
+    }
+    foreach ($telecom as $t) {
+        $a = $base;
+        if ($t !== ABSENT) { $a['telecommunication_use'] = $t; }
+        $record($a);
+    }
+}
+
+// 3) Insulation x diameter at a valid candidate baseline (the 8-digit branch).
+foreach ($insulation as $i) {
+    foreach ($diameterEdge as $d) {
+        $a = ['connector_present' => true, 'voltage_rating_v' => '20'];
+        if ($i !== ABSENT) { $a['insulation_material'] = $i; }
+        if ($d !== ABSENT) { $a['core_diameter_mm'] = $d; }
+        $record($a);
+    }
+}
+
+// De-duplicate identical answer sets.
+$seen = [];
+$unique = [];
+foreach ($cases as $c) {
+    $key = json_encode($c['a'], JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+    if (isset($seen[$key])) {
+        continue;
+    }
+    $seen[$key] = true;
+    $unique[] = $c;
+}
+$cases = $unique;
+
+writeJson($outDir.'/evaluate.json', ['results' => $results, 'cases' => $cases], false);
+
+// ------------------------------------------------- missingAnswers/questionApplies
+$missingCases = [];
+foreach ($connectorCore as $c) {
+    foreach ($voltageCore as $v) {
+        foreach ([ABSENT, 'true', 'false', ''] as $t) {
+            foreach ([ABSENT, 'because', ''] as $td) {
+                foreach ([false, true] as $others) {
+                    $a = answers([
+                        'connector_present' => $c,
+                        'voltage_rating_v' => $v,
+                        'telecommunication_use' => $t,
+                        'telecommunication_use_detail' => $td,
+                    ]);
+                    if ($others) {
+                        $a += [
+                            'connector_type' => 'USB-C to USB-C',
+                            'insulation_material' => 'plastic',
+                            'core_diameter_mm' => '3',
+                            'flat_cable' => 'false',
+                            'intended_use' => 'charging',
+                            'quantity_pcs' => '100',
+                            'gross_weight_kg' => '2',
+                        ];
+                    }
+                    $applies = [];
+                    foreach ($questions as $q) {
+                        $applies[$q['key']] = $finalizer->questionApplies($q, $a);
+                    }
+                    $missingCases[] = [
+                        'a' => enc($a),
+                        'missing' => $finalizer->missingAnswers($questions, $a),
+                        'applies' => $applies,
+                    ];
+                }
+            }
+        }
+    }
+}
+writeJson($outDir.'/missing.json', ['cases' => $missingCases], false);
+
+// ------------------------------------------------------- TriggerEvaluator direct
+$triggers = [
+    'connector_present == true',
+    'connector_present == false',
+    'connector_present != true',
+    'voltage_rating_v <= 1000',
+    'voltage_rating_v < 1000',
+    'voltage_rating_v >= 1000',
+    'voltage_rating_v > 1000',
+    'voltage_rating_v == 20',
+    'connector_present == true AND voltage_rating_v <= 1000',
+    'connector_present == true AND narrative clause here',
+    'shipment setup',
+    'classification remains ambiguous',
+    'product_type identified as insulated cable',
+    "insulation_material == 'plastic'",
+    'insulation_material == "Plastic"',
+    'insulation_material == plastic',
+    'insulation_material != rubber',
+    '== true',
+    'connector_present ==',
+    '',
+    'voltage_rating_v<=1000',
+    'connector_present  ==  true',
+    'connector_present == true  AND  voltage_rating_v <= 1000',
+];
+$answerSets = [
+    [],
+    ['connector_present' => true],
+    ['connector_present' => 'true'],
+    ['connector_present' => 'yes'],
+    ['connector_present' => false],
+    ['connector_present' => 'false'],
+    ['connector_present' => ''],
+    ['connector_present' => 'maybe'],
+    ['voltage_rating_v' => ''],
+    ['voltage_rating_v' => '20'],
+    ['voltage_rating_v' => 20],
+    ['voltage_rating_v' => '1000'],
+    ['voltage_rating_v' => '1001'],
+    ['voltage_rating_v' => 'abc'],
+    ['connector_present' => true, 'voltage_rating_v' => '20'],
+    ['connector_present' => true, 'voltage_rating_v' => '5000'],
+    ['connector_present' => true, 'voltage_rating_v' => ''],
+    ['insulation_material' => 'plastic'],
+    ['insulation_material' => 'PLASTIC'],
+    ['insulation_material' => 'rubber'],
+    ['insulation_material' => ''],
+];
+$triggerCases = [];
+foreach ($triggers as $tr) {
+    foreach ($answerSets as $a) {
+        try {
+            $ev = $trigger->evaluate($tr, $a);
+        } catch (Throwable $e) {
+            $ev = ['error' => get_class($e)];
+        }
+        $triggerCases[] = [
+            't' => $tr,
+            'a' => enc($a),
+            'parseable' => $trigger->isParseable($tr),
+            'evaluate' => $ev,
+        ];
+    }
+}
+writeJson($outDir.'/trigger.json', ['cases' => $triggerCases], false);
+
+// -------------------------------------------------------------- questionnaire
+writeJson($outDir.'/questionnaire.json', [
+    'categoryKey' => CAT_KEY,
+    'categoryName' => CAT_NAME,
+    'material' => MATERIAL,
+    'result' => $questionnaire,
+    'availability' => array_map(
+        fn (array $p) => ['categoryKey' => $p[0], 'material' => $p[1], 'available' => $engine->isAvailable($p[0], $p[1])],
+        [
+            ['wires-cables', 'USB-C Cable'],
+            ['wires-cables', 'PVC Insulated Cable'],
+            ['wires-cables', 'usb-c cable'],
+            ['semiconductors', 'USB-C Cable'],
+            ['', ''],
+        ],
+    ),
+], true);
+
+echo 'evaluate cases: '.count($cases).', unique results: '.count($results)."\n";
+echo 'missing cases: '.count($missingCases)."\n";
+echo 'trigger cases: '.count($triggerCases)."\n";

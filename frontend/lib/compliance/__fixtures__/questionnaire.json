@@ -1,0 +1,139 @@
+{
+    "categoryKey": "wires-cables",
+    "categoryName": "Insulated Wires / Cables",
+    "material": "USB-C Cable",
+    "result": {
+        "questions": [
+            {
+                "key": "connector_present",
+                "label": "Does the cable have a connector on either or both ends?",
+                "type": "boolean",
+                "trigger": "product_type identified as insulated cable",
+                "reason": "Distinguishes conductors with connectors under heading 8544.",
+                "source": "Kementerian Keuangan / Direktorat Jenderal Bea dan Cukai"
+            },
+            {
+                "key": "connector_type",
+                "label": "What type of connector is attached to each end of the cable?",
+                "type": "text",
+                "trigger": "connector_present == true",
+                "reason": "Helps provide a more specific description of the product.",
+                "source": "Kementerian Keuangan / Direktorat Jenderal Bea dan Cukai"
+            },
+            {
+                "key": "voltage_rating_v",
+                "label": "What is the maximum voltage rating of the cable?",
+                "type": "number",
+                "trigger": "connector_present == true",
+                "reason": "Heading 8544.42 uses voltage thresholds and includes specific branches for low-voltage cables.",
+                "unit": "V",
+                "source": "Kementerian Keuangan / Direktorat Jenderal Bea dan Cukai"
+            },
+            {
+                "key": "telecommunication_use",
+                "label": "Is this cable intended for telecommunications use? Please describe its function and the devices it connects.",
+                "type": "boolean_plus_text",
+                "trigger": "voltage_rating_v <= 1000",
+                "reason": "Some cable subheadings are differentiated based on their telecommunications use.",
+                "source": "Kementerian Keuangan / Direktorat Jenderal Bea dan Cukai"
+            },
+            {
+                "key": "insulation_material",
+                "label": "What material is used for the cable's insulation or jacket?",
+                "type": "enum",
+                "trigger": "classification branch requires insulation information",
+                "reason": "Some subheadings differentiate cables based on their insulation material.",
+                "options": [
+                    {
+                        "value": "plastic",
+                        "label": "Plastic"
+                    },
+                    {
+                        "value": "rubber",
+                        "label": "Rubber"
+                    },
+                    {
+                        "value": "paper",
+                        "label": "Paper"
+                    },
+                    {
+                        "value": "other",
+                        "label": "Other"
+                    },
+                    {
+                        "value": "unknown",
+                        "label": "Unknown"
+                    }
+                ],
+                "source": "Kementerian Keuangan / Direktorat Jenderal Bea dan Cukai"
+            },
+            {
+                "key": "core_diameter_mm",
+                "label": "What is the diameter of the cable's conductor core in millimeters?",
+                "type": "number",
+                "trigger": "plastic-insulated branch requiring core diameter",
+                "reason": "Some subheadings differentiate cables based on conductor core diameter.",
+                "unit": "mm",
+                "source": "Kementerian Keuangan / Direktorat Jenderal Bea dan Cukai"
+            },
+            {
+                "key": "flat_cable",
+                "label": "Is the cable a flat cable or a flat ribbon/data cable?",
+                "type": "boolean",
+                "trigger": "classification remains ambiguous",
+                "reason": "Used as a clarification attribute when the product structure points to a flat data cable branch.",
+                "source": "Kementerian Keuangan / Direktorat Jenderal Bea dan Cukai"
+            },
+            {
+                "key": "intended_use",
+                "label": "What is the cable used for, and what devices will it connect?",
+                "type": "text",
+                "trigger": "before Indonesian export restriction lookup",
+                "reason": "Some export control provisions apply to specific product scopes and intended uses.",
+                "source": "Kementerian Perdagangan"
+            },
+            {
+                "key": "quantity_pcs",
+                "label": "How many cables will be shipped?",
+                "type": "integer",
+                "trigger": "shipment setup",
+                "reason": "Required for shipment and declaration data."
+            },
+            {
+                "key": "gross_weight_kg",
+                "label": "What is the total gross weight of the shipment?",
+                "type": "number",
+                "trigger": "shipment setup",
+                "reason": "Required for shipment and declaration data.",
+                "unit": "kg"
+            }
+        ]
+    },
+    "availability": [
+        {
+            "categoryKey": "wires-cables",
+            "material": "USB-C Cable",
+            "available": true
+        },
+        {
+            "categoryKey": "wires-cables",
+            "material": "PVC Insulated Cable",
+            "available": false
+        },
+        {
+            "categoryKey": "wires-cables",
+            "material": "usb-c cable",
+            "available": false
+        },
+        {
+            "categoryKey": "semiconductors",
+            "material": "USB-C Cable",
+            "available": false
+        },
+        {
+            "categoryKey": "",
+            "material": "",
+            "available": false
+        }
+    ]
+}

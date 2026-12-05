@@ -1,0 +1,2 @@
+-- Intentionally empty. MAXPORT has no reference data in Postgres: the questionnaire
+-- and rules are read from backend-ai/usb-c-cable-dataset/ (synced into the app at build time).

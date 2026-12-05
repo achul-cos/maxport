@@ -1,0 +1,73 @@
+name: MAXPORT
+
+# CI only. The frontend is built and deployed by Vercel (Root Directory = frontend);
+# nothing here deploys it. The Supabase job at the bottom is manual on purpose.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      # Copies backend-ai/usb-c-cable-dataset into the app (needs the full checkout above).
+      - run: npm run sync-dataset
+
+      - run: npm run lint
+      - run: npm run typecheck
+
+      # Parity tests against the original PHP engine's output (lib/compliance/__fixtures__)
+      # and the RLS/grant tests, which run the real migrations in an in-process Postgres.
+      # No Docker or Supabase project is needed.
+      - run: npm test
+
+      - run: npm run build
+        env:
+          # Placeholders: the build never contacts Supabase. Real values live in Vercel.
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder
+
+  # Applies supabase/migrations to a real project. Manual (Actions → MAXPORT → Run workflow)
+  # because it changes production data. Needs, under Settings → Environments → production:
+  #   secrets:   SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD
+  #   variables: SUPABASE_PROJECT_REF
+  db-push:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      - run: supabase db push
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}

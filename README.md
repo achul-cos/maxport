@@ -1,4 +1,4 @@
-<img src="public/logo/maxport-lockup-tagline.png" alt="MAXPORT" height="72">
+<img src="frontend/public/logo/maxport-lockup-tagline.png" alt="MAXPORT" height="72">
 
 # MAXPORT
 
@@ -12,8 +12,6 @@
 
 **MAXPORT** is a web application that helps beginner exporters — particularly those exporting **electronic products from Indonesia to Singapore** (a common route being Batam → Singapore) — perform an initial screening before starting the export process.
 
-![MAXPORT dashboard](public/screenshot/dashboard.png)
-
 ### Problem
 
 * Beginner exporters often don't know whether their product specifications meet export requirements.
@@ -24,7 +22,7 @@
 
 ### Solution
 
-MAXPORT performs **specification-based screening** through a one-question-at-a-time questionnaire tailored to the product category selected. Today that screening is real and working end-to-end for **one product**: USB-C cables under Insulated Wires/Cables (see [§4](#4-whats-actually-built) for exactly why, and what's not there yet).
+MAXPORT performs **specification-based screening** through a questionnaire tailored to the product category selected. Today that screening is real and working for **one product**: USB-C cables under Insulated Wires/Cables (see [§4](#4-whats-actually-built) for exactly why, and what's not there yet).
 
 For a screened product, MAXPORT returns:
 
@@ -40,17 +38,17 @@ For a screened product, MAXPORT returns:
 ```text
 ┌──────────────────────┐
 │   Select Category    │   5 categories listed; only Insulated Wires/Cables
-│     & Material        │   → USB-C Cable is actually screenable today
+│     & Material       │   → USB-C Cable is actually screenable today
 └──────────┬───────────┘
            ▼
 ┌──────────────────────┐
-│  Questionnaire        │   One question per screen, some conditional on
-│  (one Q at a time)    │   earlier answers, resumable, works for guests
+│    Questionnaire     │   Some questions only appear depending on earlier
+│                      │   answers; autosaved, resumable, works for guests
 └──────────┬───────────┘
            ▼
 ┌──────────────────────┐
-│  Candidate HS         │   Classification + advisory next steps —
-│  Classification       │   never a pass/fail "compliant" verdict
+│    Candidate HS      │   Classification + advisory next steps —
+│    Classification    │   never a pass/fail "compliant" verdict
 └──────────────────────┘
 ```
 
@@ -78,17 +76,25 @@ Every category and material is shown in the UI regardless of status — unavaila
 
 ## 4. What's Actually Built
 
-This section exists so the README doesn't oversell the prototype. Built and working:
+This section exists so the README doesn't oversell the prototype.
 
-* **Product Screening** for USB-C Cable — category picker, one-question-at-a-time questionnaire (with conditional/skippable questions), autosave + resume, candidate HS classification, advisory next steps.
-* **Guest-accessible flow** — category selection and the full questionnaire work without an account; only the final submit requires login/register, and the in-progress session is claimed and scored automatically right after.
-* **Google login** (optional, shows only if configured) and **email/password auth** via Laravel Breeze. Email verification is intentionally not required.
-* **reCAPTCHA v2** on login/register (optional, shows only if configured).
+**Built:**
+
+* **Product Screening** for USB-C Cable — category picker, questionnaire with conditional questions, autosave + resume, candidate HS classification, advisory next steps.
+* **Guest-accessible flow** — category selection and the full questionnaire work without an account; only the final submit requires login/register, and the in-progress session is handed over and scored automatically right after.
+* **Email/password auth** and optional **Google login** (shown only if configured), via Supabase Auth. Email verification is intentionally not required.
+* **reCAPTCHA v2** on login/register (optional, shown only if configured).
 * **History** — list of past screening sessions per user, resumable if still in progress.
-* **Dashboard** — total exports, pending count, candidate-found count, recent activity.
-* Two **alternative AI-driven compliance drivers** (`gemini`, `anthropic`) exist behind the same interface as the default rule-based engine, for experimentation — see [§6](#6-product-screening--backend-ai-integration).
+* **Dashboard** — total screenings, in-progress count, candidate-found count, recent activity.
 
-Not built yet (see [§7 Roadmap](#7-roadmap)): Document Preparation, the other 4 product categories, an "Export Readiness Score," a documents checklist, and the "Verification" nav item visible (as "Soon") in the sidebar.
+**Not built yet** (see [§7 Roadmap](#7-roadmap)): Document Preparation, the other 4 product categories, an "Export Readiness Score," a documents checklist, and the "Verification" nav item that shows as unavailable in the sidebar.
+
+**Changed in the move from Laravel** (the previous implementation is kept at git tag `laravel-final`):
+
+* The questionnaire now shows all applicable questions on one page. The Laravel UI's one-question-per-screen wizard has **not** been ported.
+* The optional Gemini and Anthropic compliance drivers were **not** ported. The rule-based `backend_ai` engine is the only one.
+* The Laravel email-verification and confirm-password screens are gone (verification was never enforced).
+* **Not yet verified end to end:** the sign-up, Google, and guest-hand-over flows are covered by unit and database-security tests, but have not yet been exercised against a live Supabase project.
 
 ---
 
@@ -96,57 +102,52 @@ Not built yet (see [§7 Roadmap](#7-roadmap)): Document Preparation, the other 4
 
 **Architecture**
 
-* **Laravel 13 (PHP 8.4)** — the entire application: frontend (Blade + Alpine.js + Tailwind), backend, and business logic. There is no separate API service; Laravel serves everything.
-* **Rule engine** — `App\Services\Compliance\BackendAiComplianceEngine` reads the clarification questions and classification rules straight from JSON files in [backend-ai/usb-c-cable-dataset/](backend-ai/usb-c-cable-dataset/) and runs a PHP port of that logic. **Nothing here calls Python at request time** — `backend-ai/app/classifier.py` and `ai.py` are the AI Engineer team's Python reference implementation (the dataset and the rules were designed there), but MAXPORT's live rule evaluation is pure PHP reading static JSON. `backend-ai/app/main.py` is currently an empty file, so there is no running Python service to call even optionally.
-* **Gemini / Anthropic (optional)** — `GeminiComplianceEngine` and `AnthropicComplianceEngine` implement the same `ComplianceEngine` contract and can generate questions/verdicts via an LLM instead of the static dataset. Neither is the default; Gemini in particular hasn't been verified end-to-end against Google's current API (see [§6](#6-product-screening--backend-ai-integration)).
-* **MySQL 8** — stores users and `export_sessions` (category, material, the questionnaire snapshot, the user's answers, and the final result). It does **not** store the questions or classification rules themselves — those are read live from the JSON dataset every time, specifically so MAXPORT can never drift from what the AI Engineer team's dataset actually says.
+* **Next.js 16 (App Router)** in [frontend/](frontend/) — the UI, plus a thin server layer (Server Actions) for the few things that must not run in a browser: creating and scoring sessions, reCAPTCHA verification, and account deletion. Built to deploy on **Vercel**.
+* **Supabase** — Auth (email/password, Google, anonymous sign-in for guests), Postgres, and row level security. The schema lives in [supabase/migrations/](supabase/migrations/). There is no other backend service.
+* **Rule engine** — [frontend/lib/compliance/](frontend/lib/compliance/) is a TypeScript port of the Laravel `BackendAiComplianceEngine`. It reads the clarification questions straight from [backend-ai/usb-c-cable-dataset/](backend-ai/usb-c-cable-dataset/) and applies the classification logic. **Nothing calls Python at runtime** — `backend-ai/app/classifier.py` and `ai.py` are the AI Engineer team's Python reference implementation (the dataset and the rules were designed there), and `backend-ai/` is treated as read-only input.
+* **What's stored** — users (Supabase Auth), a profile row each, and `export_sessions` (category, material, the questionnaire snapshot, the user's answers, and the final result). The questions and classification rules are **not** copied into the database: a build step ([frontend/scripts/sync-dataset.mjs](frontend/scripts/sync-dataset.mjs)) copies them from `backend-ai/` into the app, so MAXPORT can never drift from what the AI Engineer team's dataset says.
 
 **Application Flow**
 
 ```text
-User → Laravel Web App → ComplianceEngine (interface)
-                              │
-                 ┌────────────┴────────────┐
-                 ▼                         ▼
-      BackendAiComplianceEngine   Gemini / Anthropic driver
-      (default — reads JSON        (optional — calls an LLM)
-       dataset, pure PHP logic)
-                 │                         │
-                 └────────────┬────────────┘
-                              ▼
-                   Candidate classification
-                     + advisory next steps
+Browser ──► Next.js (Server Components, Server Actions) ──► Supabase (Auth + Postgres/RLS)
+                          │
+                          ▼
+              ComplianceEngine (lib/compliance)
+              reads the backend-ai dataset, pure TypeScript
+                          │
+                          ▼
+              Candidate classification + advisory next steps
 ```
 
 **Environment & Requirements**
 
-* PHP ≥ 8.3 and Composer (production image uses PHP 8.4)
-* Node 20+ (Vite build for Tailwind/Alpine assets)
-* MySQL 8
-* A web server — the shipped `Dockerfile` bundles nginx + php-fpm; deployed today on **Railway**
-* Optional, only if the corresponding driver is enabled: `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`
-* Optional: `GOOGLE_CLIENT_ID`/`SECRET` (Google login), `CAPTCHA_SITE_KEY`/`SECRET_KEY` (reCAPTCHA)
-* Python is **not** required to run MAXPORT itself — it's only relevant if you want to work on `backend-ai/`'s own reference scripts directly (see its `requirements.txt`)
+* Node 24
+* A Supabase project (or Docker Desktop for the local stack: `npx supabase start`)
+* Optional: `GOOGLE` OAuth credentials (Google login), reCAPTCHA keys
+* Python is **not** required to run MAXPORT — it's only relevant if you want to work on `backend-ai/`'s own reference scripts (see its `requirements.txt`)
+
+Setup, scripts and deployment steps: [frontend/README.md](frontend/README.md). Environment variables: [.env.example](.env.example).
 
 ---
 
 ## 6. Product Screening — backend-ai Integration
 
-The "New Export" flow (Products → Questionnaire → Results) is persisted in the database, not just held in the browser, and the questionnaire shows **one question per screen**.
+The screening flow (Products → Questionnaire → Results) is persisted in the database, not just held in the browser.
 
-Today, real screening is available for exactly **one combination**: category *Insulated Wires/Cables* → material **USB-C Cable** — precisely the coverage the AI Engineer team's dataset and rule engine actually have ([backend-ai/](backend-ai/)). Every other category/material is honestly marked **"Coming Soon"** in the UI (see `ProductScreeningController::CATEGORIES` / `MATERIALS`) instead of a fallback that pretends to have a questionnaire.
+Today, real screening is available for exactly **one combination**: category *Insulated Wires/Cables* → material **USB-C Cable** — precisely the coverage the AI Engineer team's dataset and rule engine actually have ([backend-ai/](backend-ai/)). Every other category/material is honestly marked **"Coming Soon"** in the UI ([frontend/lib/compliance/catalog.ts](frontend/lib/compliance/catalog.ts)) instead of a fallback that pretends to have a questionnaire.
 
-* **`export_sessions`** — one row per screening session: category, material, the snapshotted questionnaire, the user's answers (can be partial), and the final classification result. Status is `in_progress` or `completed`.
-* **Resumable** — answers autosave on every question (`PATCH /products/{session}/progress` via `fetch()` from Alpine). Leave and come back → open the same session from **History** and the questionnaire picks up from the first unanswered question. Completed sessions remain viewable any time.
-* **`BackendAiDataset`** — reads the JSON files in [backend-ai/usb-c-cable-dataset/](backend-ai/usb-c-cable-dataset/) directly (clarification questions, classification rules, Indonesian export-restriction/Lartas rules, Singapore import rules, source list) — **not** duplicated into MAXPORT's own database, so there's never a drift risk between the AI Engineer team's dataset and what MAXPORT shows. Cached for 5 minutes (`Cache::remember`), not stored permanently.
-* **Answer format follows the dataset's schema exactly** — not forced into fixed multiple-choice. Each question's `answer_type` in [02_clarification_questions.json](backend-ai/usb-c-cable-dataset/02_clarification_questions.json) maps as-is to the UI input: `boolean` (Yes/No), `enum` (dropdown from the provided `options`), `text` (free typing), `number`/`integer` (numeric input, with a unit where given), and `boolean_plus_text` (a Yes/No choice plus a free-text explanation — used for questions like "Is this cable for telecommunications use? Please describe...").
-* **Conditional questions (`trigger`)** — some questions only appear depending on how an earlier one was answered, e.g. `"voltage_rating_v <= 1000"`. `TriggerEvaluator` (PHP, [app/Services/Compliance/TriggerEvaluator.php](app/Services/Compliance/TriggerEvaluator.php)) and its JS counterpart in [products/show.blade.php](resources/views/products/show.blade.php) parse the exact same `attribute op value` grammar — only a clause that actually parses is used as a skip gate; narrative triggers ("shipment setup", "classification remains ambiguous") aren't guessed at, and those questions are always shown. Both sides treat a *present but blank* answer as "not yet answered," not as satisfying the condition — a subtle bug class that surfaced once and is now covered by regression tests.
-* **`App\Contracts\ComplianceEngine`** — the source of the questionnaire (`generateQuestionnaire()`) and the classification result (`evaluate()`). Three implementations, selected via `COMPLIANCE_ENGINE`:
-  * `BackendAiComplianceEngine` (default, `backend_ai`) — reads from `BackendAiDataset` above, a direct port of `backend-ai/app/classifier.py`'s logic (heading 8544 → subheading 8544.42 → 8-digit HS code based on insulation material + core diameter). The result is a **candidate HS classification**, never an official customs decision — see the disclaimer on the results page. For any category/material other than USB-C Cable, it throws `ScreeningNotAvailableException` instead of pretending to have an answer. This is what the test suite and offline demos use — no internet connection required.
-  * `GeminiComplianceEngine` (`gemini`) — calls Google Gemini (Interactions API, structured output). Requires `GEMINI_API_KEY`. **Not verified end-to-end** against Google's current public API — passes its own mocked test suite, but hasn't been confirmed working live.
-  * `AnthropicComplianceEngine` (`anthropic`) — calls the Anthropic Messages API (tool-use, structured output). Requires `ANTHROPIC_API_KEY`.
-  * The active implementation is bound in `AppServiceProvider` based on `config('compliance.driver')` — the controller and views don't know or care which one is running.
-* **Testing** — `BackendAiDatasetTest` and `BackendAiComplianceEngineTest` ([tests/Feature/Services/](tests/Feature/Services/)) read the *real* dataset files (not fixtures) and exercise every branch of `classify()`/`nextSteps()`; `TriggerEvaluatorTest` ([tests/Unit/Services/](tests/Unit/Services/)) tests the trigger grammar, including that every real narrative trigger in the dataset is correctly unparseable. `GeminiComplianceEngineTest` and `AnthropicComplianceEngineTest` are tested with `Http::fake()` (success, missing API key, non-2xx, unexpected payload shape, connection errors) without ever calling a real API.
+* **`export_sessions`** — one row per screening session: category, material, the snapshotted questionnaire, the user's answers (can be partial), and the final result. Status is `in_progress` or `completed`.
+* **Who can write what** — a browser may only autosave the `answers` of its own in-progress session; creating a session and scoring it happen on the server. Both rules are enforced by the database (column privileges + row level security), so a verdict can only ever come from the engine.
+* **Resumable** — answers autosave as the user types. Leave and come back → open the same session from **History** and pick up where you left off. Completed sessions remain viewable any time and can't be edited.
+* **Guests** — a guest is an anonymous Supabase user. Registering or logging in hands their sessions over to the real account ([frontend/lib/guest.ts](frontend/lib/guest.ts), `claim_guest_sessions` in the migrations), which refuses to move anything except anonymous → registered.
+* **Answer format follows the dataset's schema exactly** — each question's `answer_type` in [02_clarification_questions.json](backend-ai/usb-c-cable-dataset/02_clarification_questions.json) maps as-is to the UI input: `boolean` (Yes/No), `enum` (dropdown from the provided `options`), `text`, `number`/`integer` (numeric input, with a unit where given), and `boolean_plus_text` (a Yes/No choice plus a free-text explanation).
+* **Conditional questions (`trigger`)** — some questions only appear depending on how an earlier one was answered, e.g. `"voltage_rating_v <= 1000"`. [trigger-evaluator.ts](frontend/lib/compliance/trigger-evaluator.ts) parses the exact same `attribute op value` grammar the dataset uses — only a clause that actually parses is used as a skip gate; narrative triggers ("shipment setup", "classification remains ambiguous") aren't guessed at, and those questions are always shown. A *present but blank* answer counts as "not yet answered", not as satisfying the condition.
+* **The engine** — `generateQuestionnaire()` and `evaluate()` ([engine.ts](frontend/lib/compliance/engine.ts)): a direct port of `backend-ai/app/classifier.py`'s logic (heading 8544 → subheading 8544.42 → 8-digit HS code based on insulation material + core diameter). The result is a **candidate HS classification**, never an official customs decision — see the disclaimer on the results page. For any other category/material it throws `ScreeningNotAvailableError` instead of pretending to have an answer. `COMPLIANCE_ENGINE` accepts only `backend_ai`; anything else fails loudly.
+* **Testing** — `npm test` in [frontend/](frontend/) runs 79 tests with no Docker or Supabase project needed:
+  * ~8,000 **parity cases** recorded from the original PHP engine at git tag `laravel-final` ([__fixtures__/](frontend/lib/compliance/__fixtures__/)); the TypeScript port must reproduce every one exactly.
+  * **Database-security tests** that run the real migrations in an in-process Postgres and try to break them: reading another user's session, forging a verdict, editing a completed session, calling server-only functions as a browser.
+  * Tests for the guest hand-over token, redirect safety and reCAPTCHA verification.
 
 ---
 
@@ -159,8 +160,8 @@ Beyond the current MVP, MAXPORT could grow toward a fuller export-readiness plat
 * Support for export destinations beyond Singapore.
 * An "Export Readiness Score" and a dynamic document checklist.
 * Deeper integration with official regulatory sources, and AI-assisted explanation of regulations.
-* User/product profile persistence across sessions.
-* The **Verification** nav item already reserved in the sidebar (currently shown as "Soon").
+* The one-question-per-screen questionnaire from the previous UI, and optional LLM-backed drivers behind the same engine interface.
+* The **Verification** nav item already reserved in the sidebar (currently shown as unavailable).
 
 ---
 
@@ -172,87 +173,88 @@ MAXPORT is a **prototype / hackathon project**. The screening results and inform
 
 ## 9. Tech Stack & Development
 
-| Layer    | Technology                                            |
-| -------- | ------------------------------------------------------ |
-| Backend  | Laravel 13 (PHP 8.4)                                   |
-| Database | MySQL 8                                                 |
-| Frontend | Blade + Tailwind CSS 3 + Alpine.js (Vite)               |
-| Auth     | Laravel Breeze (Blade) + Socialite (Google, optional)   |
-| Rule data | Static JSON dataset from `backend-ai/`, read at runtime |
-| Deploy   | Railway (Docker build)                                  |
+| Layer     | Technology                                              |
+| --------- | -------------------------------------------------------- |
+| Frontend  | Next.js 16 (App Router), React 19, Tailwind CSS 4        |
+| Backend   | Next.js Server Actions + Supabase                        |
+| Database  | Supabase Postgres, row level security                    |
+| Auth      | Supabase Auth (email/password, Google, anonymous guests) |
+| Rule data | Static JSON dataset from `backend-ai/`, synced at build  |
+| Tests     | Vitest (+ PGlite for database security tests)            |
+| Deploy    | Vercel (app) + Supabase (database/auth) — target         |
 
 ### Running Locally
 
 ```bash
-composer install && npm install
-cp .env.example .env && php artisan key:generate
-
-mysql -u root -p -e "CREATE DATABASE maxport_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-php artisan migrate --seed   # --seed only creates a demo user; the Product Screening
-                              # questionnaire is read live from backend-ai/, nothing to seed
-
-npm run dev          # terminal 1
-php artisan serve    # terminal 2 → http://localhost:8000
+npx supabase start            # needs Docker Desktop; prints the URL and keys
+cp .env.example .env          # paste the values printed above
+docker compose up --build --watch   # http://localhost:3000
 ```
 
-Run tests: `php artisan test` (107 tests as of this writing, SQLite in-memory).
+Or without Docker for the app itself:
+
+```bash
+cp .env.example frontend/.env.local
+cd frontend && npm install && npm run dev
+```
+
+The compose file runs only the Next.js app; Supabase is started separately by its CLI. Details and caveats: [frontend/README.md](frontend/README.md).
+
+Run tests: `npm test` (from [frontend/](frontend/)). On Windows use PowerShell or cmd rather than Git Bash — see [frontend/README.md](frontend/README.md).
 
 ### Design System
 
-Colors are taken directly from the UI/UX mockup ([ui/3-52-pm](ui/3-52-pm)) — a Material 3 scheme with source color blue `#0051D5`.
+Colors are taken directly from the designer's UI/UX mockup (no longer kept in the repo; it is in git history before the Next.js migration) — a Material 3 scheme with source color blue `#0051D5`.
 
 | Role                      | Token            | Hex       |
 | -------------------------- | ---------------- | --------- |
 | Primary (CTA, active nav)  | `brand-600`      | `#0051D5` |
 | Primary container          | `brand-100`      | `#DBE1FF` |
-| Card & sidebar              | `surface`        | `#FCF8FA` |
-| Content background          | `canvas`         | `#F8FAFC` |
-| Filled field                 | `surface-field`  | `#EEEAEC` |
-| Primary text                 | `ink`            | `#1B1B1D` |
-| Secondary text                | `ink-muted`      | `#45464D` |
-| Marketing headline             | `ink-navy`       | `#131B2E` |
-| Success                         | `success-50/700` | `#DCFCE7` / `#15803D` |
-| Danger                           | `danger-100/700` | `#FFDAD6` / `#93000A` |
-| Auth page hero panel               | `hero`           | `#C8C9D6` |
+| Card & sidebar             | `surface`        | `#FCF8FA` |
+| Content background         | `canvas`         | `#F8FAFC` |
+| Filled field               | `surface-field`  | `#EEEAEC` |
+| Primary text               | `ink`            | `#1B1B1D` |
+| Secondary text             | `ink-muted`      | `#45464D` |
+| Marketing headline         | `ink-navy`       | `#131B2E` |
+| Success                    | `success-50/700` | `#DCFCE7` / `#15803D` |
+| Danger                     | `danger-100/700` | `#FFDAD6` / `#93000A` |
+| Auth page hero panel       | `hero`           | `#C8C9D6` |
 
 Structure:
 
-* Color/font/radius/shadow tokens — [tailwind.config.js](tailwind.config.js)
-* Component classes (`btn-*`, `field-*`, `card`, `badge-*`, `alert-*`, `side-link`) — [resources/css/app.css](resources/css/app.css)
-* Blade components — [resources/views/components/](resources/views/components/) (`x-icon`, `x-card`, `x-badge`, `x-stat`, `x-empty-state`, `x-form.field`, `x-form.password`, `x-user-avatar`, `x-side-link`, `x-nav-link`)
-* Navigation is defined once in [config/maxport.php](config/maxport.php)
+* Color/font/radius/shadow tokens and component classes (`btn-*`, `field-*`, `card`, `badge-*`, `alert-*`, `side-link`) — [frontend/app/globals.css](frontend/app/globals.css) (Tailwind 4 `@theme` / `@utility`)
+* Shared form pieces — [frontend/components/form.tsx](frontend/components/form.tsx)
+* Navigation — [frontend/app/(app)/layout.tsx](frontend/app/(app)/layout.tsx)
 
-Don't write raw colors in Blade — use the tokens above so every page stays on one theme. Adding a new page just needs `<x-app-layout>` plus the existing components.
+Don't write raw colors in components — use the tokens above so every page stays on one theme.
 
 ### Logo & Brand Assets
 
 The logo reuses the same shape as the app's own icon: a `brand-600` tile with a shield (compliance) and an upward line (maximize) inside it.
 
-| File                                          | Used for                                     |
-| ---------------------------------------------- | ---------------------------------------------- |
-| `public/logo/maxport-mark.svg`                 | **Master** — source for every other asset      |
-| `public/logo/maxport-mark-bold.svg`            | Bold master variant, for sizes ≤48px           |
-| `public/logo/maxport-mark-{80,192,512}.png`    | Mark PNG (used by `<x-application-logo>`)      |
-| `public/logo/maxport-lockup.png`               | Mark + wordmark, transparent background        |
-| `public/logo/maxport-lockup-tagline.png`       | Lockup with the "Export Compliance" tagline (used at the top of this README) |
-| `public/screenshot/dashboard.png`              | Dashboard screenshot (used in [§1](#1-project-overview)) |
-| `public/favicon.ico`                           | Favicon, 16+32+48 in one file                  |
-| `public/favicon-{16x16,32x32,48x48}.png`       | Favicon PNG                                    |
-| `public/apple-touch-icon.png`                  | iOS home-screen icon (180px)                   |
-| `public/site.webmanifest`                      | PWA manifest                                   |
+| File                                                   | Used for                                     |
+| ------------------------------------------------------- | ---------------------------------------------- |
+| `frontend/public/logo/maxport-mark.svg`                 | **Master** — source for every other asset      |
+| `frontend/public/logo/maxport-mark-bold.svg`            | Bold master variant, for sizes ≤48px           |
+| `frontend/public/logo/maxport-mark-{80,192,512}.png`    | Mark PNG                                       |
+| `frontend/public/logo/maxport-lockup.png`               | Mark + wordmark, transparent background        |
+| `frontend/public/logo/maxport-lockup-tagline.png`       | Lockup with the "Export Compliance" tagline (used at the top of this README) |
+| `frontend/app/favicon.ico`                              | Favicon, 16+32+48 in one file                  |
+| `frontend/public/favicon-{16x16,32x32,48x48}.png`       | Favicon PNG                                    |
+| `frontend/app/apple-icon.png`                           | iOS home-screen icon (180px)                   |
+| `frontend/public/site.webmanifest`                      | PWA manifest                                   |
 
-Favicon tags and the manifest are wired up once in [resources/views/partials/head.blade.php](resources/views/partials/head.blade.php), included by every layout.
-
-Changing the logo? Edit the master SVG, then rebuild every derived asset:
+Changing the logo? Edit the master SVG, then rebuild every derived asset (needs Chrome or Edge installed):
 
 ```bash
-npm i -D puppeteer-core   # once, needs Chrome/Edge installed
-npm run logo
+cd frontend
+npm i --no-save puppeteer-core
+node scripts/build-logo.mjs
 ```
 
 ### Deployment
 
-See [DEPLOYMENT.md](DEPLOYMENT.md). Production runs on **Railway** ([www.maxport.my.id](https://www.maxport.my.id)), building directly from the same `Dockerfile` used locally ([railway.json](railway.json), [railway.worker.json](railway.worker.json)).
+See the *Deploying* section of [frontend/README.md](frontend/README.md). The app is set up to deploy on **Vercel** with **Supabase**; nothing in this repository switches [www.maxport.my.id](https://www.maxport.my.id) over from the previous Railway deployment, which is a manual cutover step. CI lives in [.github/workflows/maxport.yml](.github/workflows/maxport.yml).
 
 ---
 

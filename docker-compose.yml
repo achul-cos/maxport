@@ -1,85 +1,48 @@
-# ---------------------------------------------------------------------------
-# MAXPORT — stack lokal / staging tanpa Traefik.
-# Aplikasi diterbitkan langsung ke host lewat APP_PORT.
+# Runs the MAXPORT frontend in Docker for local development, with the same variables as
+# everywhere else (see .env.example). Production is Vercel; this file is not used there.
 #
-#   cp .env.docker.example .env.docker
-#   docker compose up -d --build
-# ---------------------------------------------------------------------------
-
+#   cp .env.example .env        # then fill in the Supabase values
+#   npx supabase start          # local Supabase (Docker, managed by the Supabase CLI) — or use a cloud project
+#   docker compose up --build --watch
+#
+# Supabase itself is NOT part of this file: its stack is many containers wired together by the
+# Supabase CLI, which is the supported way to run it. This service only needs its URL.
+#
+# --watch (Compose 2.22+) copies edited files into the container instead of bind-mounting the
+# folder. Bind mounts on Windows/macOS don't deliver file-change events, so hot reload would
+# silently stop working; syncing does.
 services:
-  mysql:
-    image: mysql:8.4
-    restart: unless-stopped
-    environment:
-      MYSQL_DATABASE: ${DB_DATABASE:-maxport_db}
-      MYSQL_USER: ${DB_USERNAME:-maxport}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-change-me}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root-change-me}
-      TZ: UTC
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
-    volumes:
-      - mysql_data:/var/lib/mysql
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: dev
     ports:
-      - "${DB_PUBLISHED_PORT:-3307}:3306"
-    healthcheck:
-      test: ["CMD-SHELL", 'mysqladmin ping -h 127.0.0.1 -u root -p"$${MYSQL_ROOT_PASSWORD}" --silent']
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 20s
-
-  # Migrasi + cache konfigurasi. Berjalan sekali sampai selesai.
-  setup:
-    build:
-      context: .
-    restart: "no"
-    env_file:
-      - .env.docker
+      - "3000:3000"
+    # Same variables as .env.example. Fails fast if ./.env doesn't exist.
+    env_file: .env
     environment:
-      DB_HOST: mysql
-    command: ["setup"]
-    depends_on:
-      mysql:
-        condition: service_healthy
-    volumes:
-      - storage_app:/app/storage/app
-
-  app:
-    build:
-      context: .
-    restart: unless-stopped
-    env_file:
-      - .env.docker
-    environment:
-      DB_HOST: mysql
-    command: ["web"]
-    ports:
-      - "${APP_PORT:-8080}:8080"
-    volumes:
-      - storage_app:/app/storage/app
-    depends_on:
-      setup:
-        condition: service_completed_successfully
-
-  worker:
-    build:
-      context: .
-    restart: unless-stopped
-    env_file:
-      - .env.docker
-    environment:
-      DB_HOST: mysql
-    command: ["worker"]
-    volumes:
-      - storage_app:/app/storage/app
-    depends_on:
-      setup:
-        condition: service_completed_successfully
-    healthcheck:
-      disable: true
-
-volumes:
-  mysql_data:
-  storage_app:
+      # `environment` wins over `env_file`. A Supabase on your machine is not at 127.0.0.1 from
+      # inside the container, so DOCKER_SUPABASE_URL (see .env.example) replaces the URL for the
+      # server AND the browser bundle — keeping both on one host also keeps their auth cookie
+      # names identical. Unset, it falls back to NEXT_PUBLIC_SUPABASE_URL (e.g. a cloud project).
+      NEXT_PUBLIC_SUPABASE_URL: ${DOCKER_SUPABASE_URL:-${NEXT_PUBLIC_SUPABASE_URL}}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend
+          target: /app
+          ignore:
+            - node_modules/
+            - .next/
+            - lib/compliance/data/
+            # Handled by the rebuild rules below; keep the two kinds of rule from overlapping.
+            - package.json
+            - package-lock.json
+        # Dependency changes need a fresh `npm ci`.
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/package-lock.json

@@ -1,0 +1,14 @@
+# Picked up automatically next to frontend/Dockerfile (BuildKit). The build context is the
+# repo root, so start from "nothing" and allow only what the image needs.
+*
+
+!frontend
+!backend-ai/usb-c-cable-dataset
+
+# Never bake dependencies, build output, generated data or secrets into the image.
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+frontend/lib/compliance/data
+frontend/tsconfig.tsbuildinfo
