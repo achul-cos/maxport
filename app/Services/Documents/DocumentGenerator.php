@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Services\Documents;
+
+use App\Models\ExportDocument;
+use Illuminate\Support\Facades\Storage;
+use InvalidArgumentException;
+use PhpOffice\PhpWord\TemplateProcessor;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Builds the DOCX file of a document from its stored data and the template.
+ * Totals are always calculated here (never typed by the user).
+ */
+class DocumentGenerator
+{
+    public const DISK = 'local'; // private disk: storage/app/private
+
+    /** @return array{subtotal: float, discount: float, additional_charges: float, freight: float, insurance: float, grand_total: float} */
+    public function totals(array $data): array
+    {
+        $subtotal = round((float) ($data['quantity'] ?? 0) * (float) ($data['unit_price'] ?? 0), 2);
+        $discount = round((float) ($data['discount'] ?? 0), 2);
+        $additional = round((float) ($data['additional_charges'] ?? 0), 2);
+        $freight = round((float) ($data['freight'] ?? 0), 2);
+        $insurance = round((float) ($data['insurance'] ?? 0), 2);
+
+        return [
+            'subtotal' => $subtotal,
+            'discount' => $discount,
+            'additional_charges' => $additional,
+            'freight' => $freight,
+            'insurance' => $insurance,
+            'grand_total' => round($subtotal - $discount + $additional + $freight + $insurance, 2),
+        ];
+    }
+
+    /** Creates the DOCX, stores it on the private disk and updates the record. */
+    public function generate(ExportDocument $document): ExportDocument
+    {
+        $definition = DocumentDefinitions::available($document->document_type)
+            ?? throw new InvalidArgumentException("Document type not available: {$document->document_type}");
+
+        $templatePath = resource_path('templates/documents/'.$definition['template']);
+        if (! is_file($templatePath)) {
+            throw new RuntimeException("Template file not found: {$definition['template']}");
+        }
+
+        $tmp = tempnam(sys_get_temp_dir(), 'maxport_doc_');
+
+        try {
+            $processor = new TemplateProcessor($templatePath);
+            $values = $this->templateValues($document);
+
+            foreach ($values['scalars'] as $key => $value) {
+                $processor->setValue($key, $this->escape($value));
+            }
+            // One row per goods line. Today there is exactly one (one case = one product),
+            // but the template and this call already work for several rows.
+            $processor->cloneRowAndSetValues('item_no', array_map(
+                fn (array $row) => array_map(fn ($v) => $this->escape($v), $row),
+                $values['items']
+            ));
+
+            $processor->saveAs($tmp);
+
+            $path = "documents/{$document->user_id}/{$document->id}.docx";
+            Storage::disk(self::DISK)->put($path, file_get_contents($tmp));
+
+            $document->forceFill([
+                'status' => 'generated',
+                'file_disk' => self::DISK,
+                'file_path' => $path,
+                'file_format' => 'docx',
+                'file_size' => Storage::disk(self::DISK)->size($path),
+                'generated_at' => now(),
+            ])->save();
+        } catch (Throwable $e) {
+            $document->forceFill(['status' => 'failed'])->save();
+            report($e);
+
+            throw new RuntimeException('The document file could not be generated.', 0, $e);
+        } finally {
+            if (is_file($tmp)) {
+                @unlink($tmp);
+            }
+        }
+
+        return $document;
+    }
+
+    /** @return array{scalars: array<string,string>, items: array<int, array<string,string>>} */
+    public function templateValues(ExportDocument $document): array
+    {
+        $d = $document->data;
+        $t = $this->totals($d);
+        $currency = (string) ($d['currency'] ?? '');
+        $money = fn (float $v) => $this->money($v, $currency);
+        $opt = fn (string $key) => $this->text($d[$key] ?? null);
+
+        $consigneeSame = empty($d['consignee_name']);
+        $hsUnverified = (new DocumentPrefiller())->hsIsUnverified($document->source_snapshot ?? []);
+
+        $scalars = [
+            'invoice_number' => $opt('invoice_number'),
+            'invoice_date' => $this->date($d['invoice_date'] ?? null),
+            'reference_number' => $opt('reference_number'),
+            'currency' => $this->text($currency),
+
+            'exporter_name' => $opt('exporter_name'),
+            'exporter_address' => $opt('exporter_address'),
+            'exporter_email' => $opt('exporter_email'),
+            'exporter_phone' => $opt('exporter_phone'),
+            'exporter_nib' => $opt('exporter_nib'),
+            'exporter_npwp' => $opt('exporter_npwp'),
+
+            'buyer_name' => $opt('buyer_name'),
+            'buyer_address' => $opt('buyer_address'),
+            'consignee_name' => $consigneeSame ? 'Same as buyer' : $opt('consignee_name'),
+            'consignee_address' => $consigneeSame ? '-' : $opt('consignee_address'),
+
+            'incoterms' => $opt('incoterms'),
+            'named_place' => $opt('named_place'),
+            'payment_method' => $this->text(DocumentDefinitions::PAYMENT_METHODS[$d['payment_method'] ?? ''] ?? ($d['payment_method'] ?? null)),
+            'payment_terms' => $opt('payment_terms'),
+            'port_of_loading' => $opt('port_of_loading'),
+            'port_of_destination' => $opt('port_of_destination'),
+
+            'subtotal' => $money($t['subtotal']),
+            'discount' => $money($t['discount']),
+            'additional_charges' => $money($t['additional_charges']),
+            'freight' => $money($t['freight']),
+            'insurance' => $money($t['insurance']),
+            'grand_total' => $money($t['grand_total']),
+
+            'hs_note' => $hsUnverified
+                ? '* HS Code is a candidate suggested by MAXPORT and has NOT been verified. Confirm it before any official use.'
+                : '',
+        ];
+
+        $items = [[
+            'item_no' => '1',
+            'item_name' => $opt('product_name'),
+            'item_description' => $opt('product_description'),
+            'item_hs' => ($d['hs_code'] ?? '') !== '' ? $d['hs_code'].($hsUnverified ? ' *' : '') : '-',
+            'item_origin' => $opt('country_of_origin'),
+            'item_qty' => $this->quantity($d['quantity'] ?? 0),
+            'item_unit' => $opt('unit'),
+            'item_unit_price' => $this->number((float) ($d['unit_price'] ?? 0)),
+            'item_total' => $this->number($t['subtotal']),
+        ]];
+
+        return ['scalars' => $scalars, 'items' => $items];
+    }
+
+    private function text(mixed $value): string
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? '-' : $value;
+    }
+
+    private function date(mixed $value): string
+    {
+        return $value ? \Illuminate\Support\Carbon::parse($value)->format('d F Y') : '-';
+    }
+
+    private function number(float $value): string
+    {
+        return number_format($value, 2, '.', ',');
+    }
+
+    private function money(float $value, string $currency): string
+    {
+        return trim($currency.' '.$this->number($value));
+    }
+
+    private function quantity(mixed $value): string
+    {
+        return rtrim(rtrim(number_format((float) $value, 3, '.', ','), '0'), '.');
+    }
+
+    /** Escape XML characters and turn new lines into Word line breaks. */
+    private function escape(string $value): string
+    {
+        $value = htmlspecialchars($value, ENT_QUOTES | ENT_XML1, 'UTF-8');
+
+        return str_replace(["\r\n", "\n"], '</w:t><w:br/><w:t xml:space="preserve">', $value);
+    }
+}

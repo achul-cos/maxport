@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ProductScreeningController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +22,16 @@ Route::middleware('auth')->group(function () {
     Route::post('/products/{caseId}/classify', [ProductScreeningController::class, 'classify'])->name('products.classify');
     Route::get('/products/{caseId}/result', [ProductScreeningController::class, 'result'])->name('products.result');
     Route::get('/history', [ProductScreeningController::class, 'history'])->name('history.index');
+
+    // Export Documents (Generate Document module)
+    Route::get('/documents', [DocumentController::class, 'index'])->name('documents.index');
+    Route::get('/documents/cases/{caseId}', [DocumentController::class, 'types'])->whereUuid('caseId')->name('documents.types');
+    Route::get('/documents/cases/{caseId}/{type}/create', [DocumentController::class, 'create'])->whereUuid('caseId')->name('documents.create');
+    Route::post('/documents/cases/{caseId}/{type}', [DocumentController::class, 'store'])->whereUuid('caseId')->name('documents.store');
+    Route::get('/documents/{documentId}', [DocumentController::class, 'show'])->whereUuid('documentId')->name('documents.show');
+    Route::get('/documents/{documentId}/edit', [DocumentController::class, 'edit'])->whereUuid('documentId')->name('documents.edit');
+    Route::put('/documents/{documentId}', [DocumentController::class, 'update'])->whereUuid('documentId')->name('documents.update');
+    Route::get('/documents/{documentId}/download', [DocumentController::class, 'download'])->whereUuid('documentId')->name('documents.download');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

@@ -17,7 +17,7 @@ return [
         [
             'label' => 'Export Documents',
             'icon' => 'file-check',
-            'route' => null,
+            'route' => 'documents.index',
             'pattern' => 'documents.*',
         ],
         [
