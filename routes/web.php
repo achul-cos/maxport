@@ -20,6 +20,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/products/{caseId}/processing', [ProductScreeningController::class, 'processing'])->name('products.processing');
     Route::post('/products/{caseId}/classify', [ProductScreeningController::class, 'classify'])->name('products.classify');
     Route::get('/products/{caseId}/result', [ProductScreeningController::class, 'result'])->name('products.result');
+
+    Route::get('/screenings', [ProductScreeningController::class, 'screenings'])->name('screenings.index');
+
     Route::get('/history', [ProductScreeningController::class, 'history'])->name('history.index');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

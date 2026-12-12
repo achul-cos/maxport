@@ -752,6 +752,48 @@ class ProductScreeningController extends Controller
         );
     }
 
+    public function screenings(): View
+    {
+        return view('screenings.index', [
+            'selectedProduct' => [
+                'name' => 'USB-C Cable',
+                'description' => 'USB-C cable for charging and data transfer.',
+                'hsCode' => 'HS 8544.42.00',
+                'verification' => 'Needs Verification',
+                'exporter' => 'PT Maju Ekspor Indonesia',
+                'buyer' => 'BUYER Not available',
+            ],
+            'stats' => [
+                'submitted' => 4,
+                'successful' => 3,
+                'attention' => 1,
+                'status' => 'Pending',
+            ],
+            'workflow' => [
+                [
+                    'step' => 1,
+                    'title' => 'Document upload',
+                    'description' => 'Upload export documents (PDF, JPG, PNG).',
+                ],
+                [
+                    'step' => 2,
+                    'title' => 'OCR extraction',
+                    'description' => 'Read text and identify document fields.',
+                ],
+                [
+                    'step' => 3,
+                    'title' => 'AI-assisted analysis',
+                    'description' => 'Check documents against export requirements.',
+                ],
+                [
+                    'step' => 4,
+                    'title' => 'Rule-based validation',
+                    'description' => 'Check declared rules and prepare findings.',
+                ],
+            ],
+        ]);
+    }
+
     public function history(Request $request): View
     {
         $cases = ProductExportCase::with(
