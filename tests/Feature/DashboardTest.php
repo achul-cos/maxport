@@ -30,4 +30,16 @@ class DashboardTest extends TestCase
             ->assertSee('Welcome back, Rina')
             ->assertSee('Recent Activity');
     }
+
+    public function test_screening_dashboard_is_displayed_for_authenticated_users(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('screenings.index'))
+            ->assertOk()
+            ->assertSee('Document Screening Center')
+            ->assertSee('USB-C Cable')
+            ->assertSee('Start New Screening');
+    }
 }

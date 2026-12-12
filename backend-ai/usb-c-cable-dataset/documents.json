@@ -1,0 +1,44 @@
+[
+  {
+    "id": "DOC-001",
+    "category": "document",
+    "name": "Commercial Invoice",
+    "mandatory": true,
+    "verification_method": "document_ocr",
+    "document_type": "commercial_invoice"
+  },
+  {
+    "id": "DOC-002",
+    "category": "document",
+    "name": "Packing List",
+    "mandatory": true,
+    "verification_method": "document_ocr",
+    "document_type": "packing_list"
+  },
+  {
+    "id": "DOC-003",
+    "category": "document",
+    "name": "Export declaration / PEB",
+    "mandatory": true,
+    "verification_method": "document_ocr",
+    "document_type": "peb"
+  },
+  {
+    "id": "DOC-004",
+    "category": "document",
+    "name": "Transport document",
+    "mandatory": false,
+    "condition": "shipment_document_available",
+    "verification_method": "document_ocr",
+    "document_type": "bill_of_lading_or_awb"
+  },
+  {
+    "id": "DOC-005",
+    "category": "document",
+    "name": "Supporting document required by applicable regulation",
+    "mandatory": false,
+    "condition": "specific_requirement_applies",
+    "verification_method": "document_ocr",
+    "document_type": "supporting_document"
+  }
+]

@@ -1,0 +1,121 @@
+[
+  [
+    {
+      "id": "PROD-001",
+      "category": "product",
+      "name": "Product category identified",
+      "mandatory": true,
+      "verification_method": "user_ai",
+      "applies_to": ["processed_food"]
+    },
+    {
+      "id": "PROD-002",
+      "category": "product",
+      "name": "Product name identified",
+      "mandatory": true,
+      "verification_method": "ocr_ai",
+      "expected_field": "product_name",
+      "applies_to": ["processed_food"]
+    },
+    {
+      "id": "PROD-003",
+      "category": "product",
+      "name": "Product is classified as processed food",
+      "mandatory": true,
+      "verification_method": "ai",
+      "applies_to": ["processed_food"]
+    },
+    {
+      "id": "PROD-004",
+      "category": "product",
+      "name": "Ingredients information available",
+      "mandatory": true,
+      "verification_method": "ocr_ai",
+      "expected_field": "ingredients",
+      "applies_to": ["processed_food"]
+    }
+  ],
+  [
+    {
+      "id": "LABEL-001",
+      "category": "label",
+      "name": "Product name",
+      "mandatory": true,
+      "verification_method": "ocr_ai",
+      "expected_field": "product_name"
+    },
+    {
+      "id": "LABEL-002",
+      "category": "label",
+      "name": "Ingredients list",
+      "mandatory": true,
+      "verification_method": "ocr_ai",
+      "expected_field": "ingredients"
+    },
+    {
+      "id": "LABEL-003",
+      "category": "label",
+      "name": "Allergen declaration",
+      "mandatory": false,
+      "condition": "contains_relevant_allergen",
+      "verification_method": "ocr_ai",
+      "expected_field": "allergen_declaration"
+    },
+    {
+      "id": "LABEL-004",
+      "category": "label",
+      "name": "Net quantity",
+      "mandatory": true,
+      "verification_method": "ocr_ai",
+      "expected_field": "net_quantity"
+    },
+    {
+      "id": "LABEL-005",
+      "category": "label",
+      "name": "Singapore importer/distributor/agent name",
+      "mandatory": true,
+      "verification_method": "ocr_ai",
+      "expected_field": "local_business_name"
+    },
+    {
+      "id": "LABEL-006",
+      "category": "label",
+      "name": "Singapore importer/distributor/agent address",
+      "mandatory": true,
+      "verification_method": "ocr_ai",
+      "expected_field": "local_business_address"
+    },
+    {
+      "id": "LABEL-007",
+      "category": "label",
+      "name": "Country of origin",
+      "mandatory": true,
+      "verification_method": "ocr_ai",
+      "expected_field": "country_of_origin"
+    },
+    {
+      "id": "LABEL-008",
+      "category": "label",
+      "name": "Lot identification number",
+      "mandatory": true,
+      "verification_method": "ocr_ai",
+      "expected_field": "lot_number"
+    },
+    {
+      "id": "LABEL-009",
+      "category": "label",
+      "name": "Directions for use or handling when applicable",
+      "mandatory": false,
+      "condition": "incorrect_handling_can_make_food_unsafe",
+      "verification_method": "ocr_ai",
+      "expected_field": "directions"
+    },
+    {
+      "id": "LABEL-010",
+      "category": "label",
+      "name": "Mandatory label information presented in English",
+      "mandatory": true,
+      "verification_method": "ocr_ai"
+    }
+  ]
+]
