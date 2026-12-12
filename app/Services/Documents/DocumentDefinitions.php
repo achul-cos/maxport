@@ -86,12 +86,22 @@ class DocumentDefinitions
         return $flat;
     }
 
-    public static function rules(string $type): array
+    /**
+     * Validation rules.
+     * $draft = true  -> "Save Draft": nothing is mandatory, only the format of what is typed is checked.
+     * $draft = false -> "Generate DOCX": every required field must be present.
+     */
+    public static function rules(string $type, bool $draft = false): array
     {
         $rules = [];
         foreach (self::fields($type) as $key => $field) {
-            $rule = [$field['required'] ? 'required' : 'nullable'];
-            $rule = array_merge($rule, $field['rules'] ?? []);
+            $extra = $field['rules'] ?? [];
+            if ($draft) {
+                $extra = array_values(array_filter($extra, fn (string $r) => ! str_starts_with($r, 'required')));
+                $rule = array_merge(['nullable'], $extra);
+            } else {
+                $rule = array_merge([$field['required'] ? 'required' : 'nullable'], $extra);
+            }
             if (($field['input'] ?? '') === 'select') {
                 $rule[] = Rule::in(array_keys($field['options']));
             }
@@ -99,6 +109,58 @@ class DocumentDefinitions
         }
 
         return $rules;
+    }
+
+    /**
+     * How complete is a document? Counts every required field, plus "NIB or NPWP"
+     * (at least one is needed) and the consignee address when a consignee is named.
+     *
+     * @return array{total:int, done:int, percent:int, missing:array<int,string>, complete:bool}
+     */
+    public static function completion(string $type, array $data): array
+    {
+        $filled = fn (mixed $v): bool => is_string($v) ? trim($v) !== '' : ($v !== null && $v !== '');
+        $total = 0;
+        $done = 0;
+        $missing = [];
+
+        foreach (self::fields($type) as $key => $field) {
+            if (! $field['required']) {
+                continue;
+            }
+            $total++;
+            if ($filled($data[$key] ?? null)) {
+                $done++;
+            } else {
+                $missing[] = $field['label'];
+            }
+        }
+
+        if ($type === self::COMMERCIAL_INVOICE) {
+            $total++;
+            if ($filled($data['exporter_nib'] ?? null) || $filled($data['exporter_npwp'] ?? null)) {
+                $done++;
+            } else {
+                $missing[] = 'NIB or NPWP';
+            }
+
+            if ($filled($data['consignee_name'] ?? null)) {
+                $total++;
+                if ($filled($data['consignee_address'] ?? null)) {
+                    $done++;
+                } else {
+                    $missing[] = 'Consignee Address';
+                }
+            }
+        }
+
+        return [
+            'total' => $total,
+            'done' => $done,
+            'percent' => $total > 0 ? (int) round($done / $total * 100) : 0,
+            'missing' => $missing,
+            'complete' => $missing === [],
+        ];
     }
 
     public static function messages(string $type): array

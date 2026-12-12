@@ -31,6 +31,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/documents/{documentId}', [DocumentController::class, 'show'])->whereUuid('documentId')->name('documents.show');
     Route::get('/documents/{documentId}/edit', [DocumentController::class, 'edit'])->whereUuid('documentId')->name('documents.edit');
     Route::put('/documents/{documentId}', [DocumentController::class, 'update'])->whereUuid('documentId')->name('documents.update');
+    Route::post('/documents/{documentId}/generate', [DocumentController::class, 'generate'])->whereUuid('documentId')->name('documents.generate');
     Route::get('/documents/{documentId}/download', [DocumentController::class, 'download'])->whereUuid('documentId')->name('documents.download');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

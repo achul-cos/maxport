@@ -1,0 +1,69 @@
+/* Export Documents module. Loaded after product-flow.css, scoped under .product-flow */
+
+.product-flow .doc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.product-flow .doc-aside { position: sticky; top: 84px; }
+@media (max-width: 960px) {
+    .product-flow .doc-grid { grid-template-columns: 1fr; }
+    .product-flow .doc-aside { position: static; }
+}
+
+/* chips + badges */
+.product-flow .chip { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.product-flow .chip-ok { background: #e6f6ee; color: #067647; }
+.product-flow .chip-warn { background: #fff3d6; color: #8a5a00; }
+.product-flow .chip-info { background: #e8f0ff; color: #0b4fd8; }
+.product-flow .chip-muted { background: #eef1f6; color: #5b6577; }
+.product-flow .src-badge { margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; vertical-align: middle; }
+.product-flow .src-auto { background: #e8f0ff; color: #0b4fd8; }
+.product-flow .src-manual { background: #fff3d6; color: #8a5a00; }
+.product-flow .src-verify { background: #fde8e8; color: #b42318; }
+
+/* progress */
+.product-flow .progress { height: 10px; border-radius: 999px; background: #e8eef8; overflow: hidden; }
+.product-flow .progress > span { display: block; height: 100%; border-radius: 999px; background: #0b57d0; transition: width .2s; }
+.product-flow .progress-row { display: flex; align-items: center; gap: 16px; }
+.product-flow .progress-row .progress { flex: 1; }
+.product-flow .progress-pct { font-weight: 800; color: #0b57d0; min-width: 44px; text-align: right; }
+
+/* stat cards */
+.product-flow .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+@media (max-width: 760px) { .product-flow .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.product-flow .stat-card { background: #fff; border: 1px solid #e3e8f2; border-radius: 12px; padding: 14px 16px; }
+.product-flow .stat-card .stat-label { font-size: 12px; font-weight: 700; color: #5b6577; }
+.product-flow .stat-card .stat-value { margin-top: 4px; font-size: 26px; font-weight: 800; color: #101828; }
+
+/* product summary */
+.product-flow .summary-head { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.product-flow .summary-head .k { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: #5b6577; text-transform: uppercase; }
+
+/* document checklist */
+.product-flow .doc-row { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid #edf0f6; }
+.product-flow .doc-row:first-of-type { border-top: 0; }
+.product-flow .doc-row .doc-main { flex: 1; min-width: 0; }
+.product-flow .doc-row .doc-name { font-weight: 700; color: #101828; }
+.product-flow .doc-row .doc-desc { font-size: 13px; color: #5b6577; }
+.product-flow .doc-row .doc-actions { display: flex; align-items: center; gap: 12px; }
+
+/* editor side panel */
+.product-flow .missing-list { margin: 8px 0 0; padding-left: 18px; color: #8a5a00; font-size: 13px; }
+.product-flow .aside-actions { display: grid; gap: 10px; margin-top: 16px; }
+.product-flow .aside-actions .btn { width: 100%; text-align: center; }
+.product-flow .legend { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.product-flow .field-error { color: #b42318; font-size: 12px; }
+
+/* review checklist */
+.product-flow .review-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.product-flow .review-list li::before { content: "\2610"; margin-right: 8px; color: #8a5a00; }
+.product-flow .review-list li.ok::before { content: "\2611"; color: #067647; }
+
+/* paper preview (mirrors the DOCX layout) */
+.product-flow .paper { background: #fff; border: 1px solid #cfd6e4; border-radius: 4px; padding: 28px 32px; box-shadow: 0 1px 3px rgba(16, 24, 40, .08); font-family: Georgia, "Times New Roman", serif; color: #101828; font-size: 13px; }
+.product-flow .paper h3 { margin: 0; text-align: center; letter-spacing: .04em; font-size: 20px; }
+.product-flow .paper .paper-draft { text-align: center; color: #b42318; font-size: 11px; margin: 2px 0 16px; }
+.product-flow .paper table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+.product-flow .paper th, .product-flow .paper td { border: 1px solid #b8c0cf; padding: 6px 8px; text-align: left; vertical-align: top; }
+.product-flow .paper th { background: #f2f4f8; font-size: 12px; }
+.product-flow .paper td.num, .product-flow .paper th.num { text-align: right; }
+.product-flow .paper .todo { color: #8a5a00; font-style: italic; }
+.product-flow .paper .paper-note { color: #b42318; font-size: 11px; font-style: italic; }
+.product-flow .paper-wrap { overflow-x: auto; }

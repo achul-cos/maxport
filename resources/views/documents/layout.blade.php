@@ -15,10 +15,28 @@
         </div>
     </x-slot:header>
 
-    {{-- Reuses Maya's stylesheet so the module looks like the rest of MAXPORT --}}
+    {{-- Reuse Maya's stylesheet so this module looks like the rest of MAXPORT; then add the module's own styles --}}
     <link rel="stylesheet" href="{{ asset('css/product-flow.css') }}?v=6">
+    <link rel="stylesheet" href="{{ asset('css/export-documents.css') }}?v=1">
+
+    @php
+        $step = (int) trim($__env->yieldContent('step', '0'));
+    @endphp
 
     <div class="product-flow">
+        @if($step > 0)
+            <nav class="stepper" aria-label="Document steps">
+                @foreach(['Document Center', 'Complete Data', 'Preview & Download'] as $i => $label)
+                    @php $n = $i + 1; @endphp
+                    <div class="step {{ $n < $step ? 'done' : ($n === $step ? 'current' : '') }}"
+                         aria-current="{{ $n === $step ? 'step' : 'false' }}">
+                        <div class="step-circle">{{ $n < $step ? '✓' : $n }}</div>
+                        <div>{{ $label }}</div>
+                    </div>
+                @endforeach
+            </nav>
+        @endif
+
         @if(session('success'))
             <div class="success-msg" role="status">{{ session('success') }}</div>
         @endif

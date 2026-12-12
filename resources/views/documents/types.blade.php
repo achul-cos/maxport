@@ -1,29 +1,97 @@
 @extends('documents.layout')
 
-@section('page_title', 'Choose Document')
-@section('subtitle', 'Select the document you want to prepare for this product.')
+@section('page_title', 'Export Document Center')
+@section('subtitle', 'Review the documents available for this product and continue where you left off.')
+@section('step', '1')
 
 @section('content')
+@php
+    $product = $payload['product'] ?? [];
+    $exporter = $payload['exporter'] ?? [];
+    $shipment = $payload['shipment_and_transaction'] ?? [];
+    $hs = $product['hs_code_8'] ?? ($product['hs_code_8_candidate'] ?? null);
+    $buyer = empty($shipment['buyer_unknown']) ? ($shipment['buyer_name'] ?? null) : null;
+@endphp
+
 <div class="card">
-    <h2>{{ $exportCase->product_name }}</h2>
-
-    <div class="choice-grid">
-        @foreach($types as $key => $type)
-            <div class="choice">
-                <div class="choice-top">
-                    <strong>{{ $type['label'] }}</strong>
-                    @unless($type['available'])
-                        <span class="pill">Coming soon</span>
-                    @endunless
-                </div>
-                <p class="small-meta">{{ $type['description'] }}</p>
-
-                @if($type['available'])
-                    <a class="btn btn-primary" href="{{ route('documents.create', [$exportCase->id, $key]) }}">Create</a>
+    <div class="summary-head">
+        <div>
+            <div class="k">Selected export product</div>
+            <h2 style="margin:4px 0">{{ $exportCase->product_name }}</h2>
+            <p class="sub">{{ $exportCase->product_description }}</p>
+            <div>
+                @if($hs)
+                    <span class="chip chip-info">HS {{ $hs }}</span>
+                    @if($hsUnverified) <span class="chip chip-warn">Needs verification</span> @else <span class="chip chip-ok">Verified</span> @endif
+                @else
+                    <span class="chip chip-warn">HS Code not available</span>
                 @endif
             </div>
-        @endforeach
+        </div>
+        <div>
+            <div class="k">Exporter</div>
+            <p><strong>{{ $exporter['business_name'] ?? '-' }}</strong></p>
+            <div class="k">Buyer</div>
+            <p>{{ $buyer ?: 'Not available (enter it in the document)' }}</p>
+            <div class="k">Destination</div>
+            <p>Singapore</p>
+        </div>
     </div>
+</div>
+
+<div class="card">
+    <h2>Document preparation progress</h2>
+    <div class="progress-row">
+        <span>{{ $stats['generated_types'] }} of {{ $stats['available'] }} available document{{ $stats['available'] === 1 ? '' : 's' }} generated</span>
+        <div class="progress"><span style="width: {{ $stats['percent'] }}%"></span></div>
+        <span class="progress-pct">{{ $stats['percent'] }}%</span>
+    </div>
+</div>
+
+<div class="stat-grid">
+    <div class="stat-card"><div class="stat-label">Supported documents</div><div class="stat-value">{{ $stats['supported'] }}</div></div>
+    <div class="stat-card"><div class="stat-label">Available now</div><div class="stat-value">{{ $stats['available'] }}</div></div>
+    <div class="stat-card"><div class="stat-label">Drafts</div><div class="stat-value">{{ $stats['drafts'] }}</div></div>
+    <div class="stat-card"><div class="stat-label">Generated</div><div class="stat-value">{{ $stats['generated'] }}</div></div>
+</div>
+
+<div class="card">
+    <h2>Document checklist</h2>
+    <p class="sub">Documents MAXPORT can prepare for you. Always confirm the final requirements with the official rules for your shipment.</p>
+
+    @foreach($types as $key => $type)
+        @php
+            $latest = ($documents[$key] ?? collect())->first();
+            if (! $type['available']) { $chipClass = 'chip-muted'; $chipText = 'Coming soon'; }
+            elseif (! $latest) { $chipClass = 'chip-muted'; $chipText = 'Not started'; }
+            elseif ($latest->status === 'generated') { $chipClass = 'chip-ok'; $chipText = 'Generated'; }
+            else { $chipClass = 'chip-warn'; $chipText = 'Draft - needs completion'; }
+        @endphp
+        <div class="doc-row">
+            <div class="doc-main">
+                <div class="doc-name">{{ $type['label'] }}</div>
+                <div class="doc-desc">{{ $type['description'] }}</div>
+            </div>
+            <span class="chip {{ $chipClass }}">{{ $chipText }}</span>
+            <div class="doc-actions">
+                @if($type['available'])
+                    @if($latest)
+                        <a class="btn btn-primary" href="{{ $latest->status === 'generated' ? route('documents.show', $latest->id) : route('documents.edit', $latest->id) }}">
+                            {{ $latest->status === 'generated' ? 'Open' : 'Continue' }}
+                        </a>
+                        <a href="{{ route('documents.create', [$exportCase->id, $key]) }}">New</a>
+                    @else
+                        <a class="btn btn-primary" href="{{ route('documents.create', [$exportCase->id, $key]) }}">Create</a>
+                    @endif
+                @endif
+            </div>
+        </div>
+    @endforeach
+
+    <p class="small-meta" style="margin-top:14px">
+        Documents issued by third parties (for example the Bill of Lading from the carrier or an official Certificate of Origin)
+        are not generated by MAXPORT.
+    </p>
 
     <div class="actions">
         <a class="btn btn-secondary" href="{{ route('documents.index') }}">&larr; Back</a>

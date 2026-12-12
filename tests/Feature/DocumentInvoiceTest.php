@@ -362,4 +362,190 @@ class DocumentInvoiceTest extends TestCase
 
         $this->assertStringNotContainsString('Marina Trading', $raw);
     }
+
+    // ---- draft / preview / completion (editor v2) ---------------------
+
+    public function test_save_draft_accepts_missing_fields_and_creates_no_file(): void
+    {
+        $case = $this->makeCase();
+
+        $response = $this->actingAs($this->user)
+            ->post(route('documents.store', [$case->id, 'commercial_invoice']), [
+                'action' => 'draft', 'exporter_name' => 'CV Batam Sejahtera', 'product_name' => 'Electric Kettle',
+            ]);
+        $response->assertSessionHasNoErrors();
+
+        $document = ExportDocument::firstOrFail();
+        $response->assertRedirect(route('documents.edit', $document->id));
+        $this->assertSame('draft', $document->status);
+        $this->assertNull($document->file_path);
+        $this->assertSame('CV Batam Sejahtera', $document->data['exporter_name']);
+        $this->assertNull($document->document_number);
+    }
+
+    public function test_draft_still_checks_the_format_of_what_is_typed(): void
+    {
+        $case = $this->makeCase();
+
+        $this->actingAs($this->user)
+            ->post(route('documents.store', [$case->id, 'commercial_invoice']), ['action' => 'draft', 'hs_code' => '12', 'quantity' => 'abc'])
+            ->assertSessionHasErrors(['hs_code', 'quantity']);
+        $this->assertSame(0, ExportDocument::count());
+    }
+
+    public function test_preview_action_saves_a_draft_and_shows_the_paper_with_todo_markers(): void
+    {
+        $case = $this->makeCase();
+
+        $response = $this->actingAs($this->user)
+            ->post(route('documents.store', [$case->id, 'commercial_invoice']), $this->validInput([
+                'action' => 'preview', 'buyer_name' => '', 'buyer_address' => '',
+            ]));
+
+        $document = ExportDocument::firstOrFail();
+        $response->assertRedirect(route('documents.show', $document->id));
+        $this->assertSame('draft', $document->status);
+
+        $this->actingAs($this->user)->get(route('documents.show', $document->id))
+            ->assertOk()
+            ->assertSee('COMMERCIAL INVOICE')
+            ->assertSee('Buyer information to be completed')
+            ->assertSee('has NOT been verified')
+            ->assertDontSee('Download DOCX');
+    }
+
+    public function test_draft_cannot_be_downloaded(): void
+    {
+        $case = $this->makeCase();
+        $this->actingAs($this->user)->post(route('documents.store', [$case->id, 'commercial_invoice']), ['action' => 'draft', 'product_name' => 'x']);
+        $document = ExportDocument::firstOrFail();
+
+        $this->actingAs($this->user)->get(route('documents.download', $document->id))->assertNotFound();
+    }
+
+    public function test_generate_from_preview_works_once_the_draft_is_complete(): void
+    {
+        $case = $this->makeCase();
+        $this->actingAs($this->user)->post(route('documents.store', [$case->id, 'commercial_invoice']), $this->validInput(['action' => 'preview']));
+        $document = ExportDocument::firstOrFail();
+        $this->assertSame('draft', $document->status);
+
+        $this->actingAs($this->user)->post(route('documents.generate', $document->id))
+            ->assertRedirect(route('documents.show', $document->id));
+
+        $document->refresh();
+        $this->assertSame('generated', $document->status);
+        Storage::disk('local')->assertExists($document->file_path);
+    }
+
+    public function test_generate_from_preview_is_refused_when_data_is_incomplete(): void
+    {
+        $case = $this->makeCase();
+        $this->actingAs($this->user)->post(route('documents.store', [$case->id, 'commercial_invoice']), ['action' => 'draft', 'product_name' => 'x']);
+        $document = ExportDocument::firstOrFail();
+
+        $this->actingAs($this->user)->post(route('documents.generate', $document->id))
+            ->assertRedirect(route('documents.edit', $document->id))
+            ->assertSessionHasErrors('buyer_name');
+
+        $this->assertSame('draft', $document->fresh()->status);
+        $this->assertNull($document->fresh()->file_path);
+    }
+
+    public function test_other_user_cannot_generate_someone_elses_document(): void
+    {
+        $document = $this->createDocument();
+
+        $this->actingAs(User::factory()->create())->post(route('documents.generate', $document->id))->assertNotFound();
+    }
+
+    public function test_saving_changes_as_draft_marks_a_generated_document_as_draft_and_blocks_download(): void
+    {
+        $document = $this->createDocument();
+
+        $this->actingAs($this->user)
+            ->put(route('documents.update', $document->id), $this->validInput(['action' => 'draft', 'buyer_name' => 'Changed Buyer']))
+            ->assertSessionHasNoErrors();
+
+        $document->refresh();
+        $this->assertSame('draft', $document->status);
+        $this->assertSame(2, $document->revision);
+        $this->actingAs($this->user)->get(route('documents.download', $document->id))->assertNotFound();
+        $this->actingAs($this->user)->get(route('documents.show', $document->id))->assertSee('outdated');
+    }
+
+    public function test_completion_counts_required_fields_nib_or_npwp_and_consignee_pair(): void
+    {
+        $empty = \App\Services\Documents\DocumentDefinitions::completion('commercial_invoice', []);
+        $this->assertFalse($empty['complete']);
+        $this->assertContains('Buyer / Importer Name', $empty['missing']);
+        $this->assertContains('NIB or NPWP', $empty['missing']);
+
+        $full = \App\Services\Documents\DocumentDefinitions::completion('commercial_invoice', $this->validInput());
+        $this->assertTrue($full['complete']);
+        $this->assertSame(100, $full['percent']);
+
+        $half = \App\Services\Documents\DocumentDefinitions::completion('commercial_invoice', $this->validInput(['consignee_name' => 'Someone']));
+        $this->assertContains('Consignee Address', $half['missing']);
+    }
+
+    public function test_document_center_shows_summary_progress_and_counts(): void
+    {
+        $case = $this->makeCase();
+
+        $this->actingAs($this->user)->get(route('documents.types', $case->id))
+            ->assertOk()
+            ->assertSee('Selected export product')
+            ->assertSee('Needs verification')
+            ->assertSee('0 of 1 available document')
+            ->assertSee('Not started');
+
+        $this->createDocument($case);
+
+        $this->actingAs($this->user)->get(route('documents.types', $case->id))
+            ->assertOk()
+            ->assertSee('1 of 1 available document')
+            ->assertSee('100%')
+            ->assertSee('Generated');
+    }
+
+    public function test_form_marks_auto_filled_and_manual_fields_and_remembers_them(): void
+    {
+        $case = $this->makeCase();
+
+        $this->actingAs($this->user)->get(route('documents.create', [$case->id, 'commercial_invoice']))
+            ->assertOk()->assertSee('Auto-filled')->assertSee('Manual entry')->assertSee('Completion');
+
+        $this->actingAs($this->user)->post(route('documents.store', [$case->id, 'commercial_invoice']), $this->validInput(['action' => 'draft']));
+        $document = ExportDocument::firstOrFail();
+        $autofilled = $document->source_snapshot['document_meta']['autofilled'];
+
+        $this->assertContains('exporter_name', $autofilled);
+        $this->assertContains('hs_code', $autofilled);
+        $this->assertNotContains('invoice_number', $autofilled);
+        $this->assertNotContains('country_of_origin', $autofilled);
+    }
+
+    public function test_preview_escapes_user_typed_html_in_every_field(): void
+    {
+        $case = $this->makeCase();
+        $payload = '<script>alert(1)</script>';
+
+        $this->actingAs($this->user)->post(route('documents.store', [$case->id, 'commercial_invoice']), $this->validInput([
+            'action' => 'preview',
+            'invoice_number' => $payload,
+            'buyer_name' => '<b>Bold Buyer</b>',
+            'product_description' => '<img src=x onerror=alert(2)>',
+            'reference_number' => $payload,
+        ]));
+
+        $document = ExportDocument::firstOrFail();
+
+        $this->actingAs($this->user)->get(route('documents.show', $document->id))
+            ->assertOk()
+            ->assertDontSee('<script>alert(1)</script>', false)
+            ->assertDontSee('<b>Bold Buyer</b>', false)
+            ->assertDontSee('<img src=x onerror=alert(2)>', false)
+            ->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false);
+    }
 }

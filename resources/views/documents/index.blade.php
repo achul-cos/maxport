@@ -1,11 +1,12 @@
 @extends('documents.layout')
 
-@section('page_title', 'Export Documents')
-@section('subtitle', 'Choose a product you have identified, then create its draft documents.')
+@section('page_title', 'Export Document Center')
+@section('subtitle', 'Prepare and manage your export documentation in one place.')
+@section('step', '1')
 
 @section('content')
 <div class="card">
-    <h2>Your Identified Products</h2>
+    <h2>Select an identified product</h2>
 
     @if($cases->isEmpty())
         <div class="warning">
@@ -38,12 +39,12 @@
                         <td>
                             {{ $hs ?? '-' }}
                             @if($hs && ! $verified)
-                                <span class="pill">Unverified</span>
+                                <span class="chip chip-warn">Needs verification</span>
                             @endif
                         </td>
                         <td>{{ optional($case->classified_at)->format('d M Y') }}</td>
                         <td>
-                            <a class="btn btn-primary" href="{{ route('documents.types', $case->id) }}">Create document</a>
+                            <a class="btn btn-primary" href="{{ route('documents.types', $case->id) }}">Open</a>
                         </td>
                     </tr>
                 @endforeach
@@ -54,7 +55,7 @@
 </div>
 
 <div class="card">
-    <h2>Document History</h2>
+    <h2>Document history</h2>
 
     @if($documents->isEmpty())
         <p class="sub">No documents created yet.</p>
@@ -67,22 +68,26 @@
                         <th>Type</th>
                         <th>Product</th>
                         <th>Status</th>
-                        <th>Created</th>
+                        <th>Updated</th>
                         <th></th>
                     </tr>
                 </thead>
                 <tbody>
                 @foreach($documents as $doc)
                     <tr>
-                        <td>{{ $doc->document_number }}</td>
+                        <td>{{ $doc->document_number ?: '(no number yet)' }}</td>
                         <td>{{ $types[$doc->document_type]['label'] ?? $doc->document_type }}</td>
                         <td>{{ $doc->exportCase->product_name ?? '-' }}</td>
-                        <td>{{ ucfirst($doc->status) }}</td>
-                        <td>{{ $doc->created_at->format('d M Y H:i') }}</td>
                         <td>
-                            <a href="{{ route('documents.show', $doc->id) }}">Open</a>
+                            <span class="chip {{ $doc->status === 'generated' ? 'chip-ok' : ($doc->status === 'failed' ? 'chip-warn' : 'chip-info') }}">{{ ucfirst($doc->status) }}</span>
+                        </td>
+                        <td>{{ $doc->updated_at->format('d M Y H:i') }}</td>
+                        <td>
+                            <a href="{{ route('documents.show', $doc->id) }}">Preview</a>
                             @if($doc->status === 'generated')
                                 &middot; <a href="{{ route('documents.download', $doc->id) }}">Download DOCX</a>
+                            @else
+                                &middot; <a href="{{ route('documents.edit', $doc->id) }}">Continue editing</a>
                             @endif
                         </td>
                     </tr>
