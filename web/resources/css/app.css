@@ -1,0 +1,240 @@
+@import "tailwindcss" source(none);
+
+@source "../views";
+@source "../js";
+@source "../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views";
+
+@plugin "@tailwindcss/forms";
+
+@theme {
+    --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif,
+        "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+
+    --color-brand-50: #EFF3FF;
+    --color-brand-100: #DBE1FF;
+    --color-brand-200: #BFCEFF;
+    --color-brand-300: #96AEFF;
+    --color-brand-400: #4C82F5;
+    --color-brand-500: #0F5FE0;
+    --color-brand-600: #0051D5;
+    --color-brand-700: #0042AE;
+    --color-brand-800: #003486;
+    --color-brand-900: #002863;
+
+    --color-canvas: #F8FAFC;
+    --color-surface: #FCF8FA;
+    --color-surface-raised: #FFFFFF;
+    --color-surface-sunken: #F6F3F5;
+    --color-surface-field: #EEEAEC;
+
+    --color-line: #E3DFE1;
+    --color-line-strong: #CFC9CC;
+
+    --color-hero: #C8C9D6;
+    --color-hero-deep: #B7B9CB;
+
+    --color-ink: #1B1B1D;
+    --color-ink-muted: #45464D;
+    --color-ink-subtle: #757684;
+    --color-ink-navy: #131B2E;
+
+    --color-success-50: #DCFCE7;
+    --color-success-100: #BBF7D0;
+    --color-success-500: #3ECC72;
+    --color-success-700: #15803D;
+
+    --color-danger-50: #FFF8F7;
+    --color-danger-100: #FFDAD6;
+    --color-danger-500: #BA1A1A;
+    --color-danger-600: #A92C33;
+    --color-danger-700: #93000A;
+
+    --color-warning-50: #FFF4E5;
+    --color-warning-100: #FFE2BC;
+    --color-warning-500: #C8843C;
+    --color-warning-700: #8A5A16;
+
+    --radius-xl: 0.75rem;
+    --radius-2xl: 1rem;
+
+    --shadow-card: 0 1px 2px rgba(27, 27, 29, 0.04), 0 1px 3px rgba(27, 27, 29, 0.03);
+    --shadow-lift: 0 8px 24px -12px rgba(27, 27, 29, 0.20);
+    --shadow-button: 0 6px 16px -8px rgba(0, 81, 213, 0.75);
+
+    --tracking-label: 0.08em;
+}
+
+@layer base {
+    /* Preserve the default border color used by the existing views. */
+    *, ::before, ::after, ::backdrop, ::file-selector-button {
+        border-color: var(--color-gray-200);
+    }
+
+    html {
+        -webkit-text-size-adjust: 100%;
+    }
+
+    /* Cegah kedipan elemen Alpine sebelum JS termuat. */
+    [x-cloak] {
+        display: none !important;
+    }
+
+    body {
+        @apply bg-canvas text-ink antialiased;
+        font-feature-settings: 'cv11', 'ss01';
+        text-rendering: optimizeLegibility;
+    }
+
+    /* Judul selalu memakai tracking rapat seperti pada desain. */
+    h1, h2, h3, h4 {
+        @apply tracking-tight text-ink;
+    }
+
+    [type='checkbox'], [type='radio'] {
+        @apply border-line-strong text-brand-600 focus:ring-brand-500/40;
+    }
+
+    ::selection {
+        @apply bg-brand-100 text-ink;
+    }
+}
+
+@layer components {
+    /* ------------------------------------------------------------------
+     | Field
+     | Dua gaya input dipakai di desain: "filled" (halaman login) dan
+     | "underline" (halaman register). Keduanya berbagi tipografi & state.
+     ------------------------------------------------------------------ */
+    .field-label {
+        @apply block text-xs font-bold uppercase tracking-label text-ink;
+    }
+
+    .field-label-plain {
+        @apply block text-sm font-semibold text-ink;
+    }
+
+    .field-filled {
+        @apply block w-full rounded-lg border-transparent bg-surface-field px-4 py-3 text-sm text-ink
+               placeholder:text-ink-subtle
+               focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-200
+               disabled:cursor-not-allowed disabled:opacity-60;
+    }
+
+    .field-underline {
+        @apply block w-full rounded-none border-0 border-b border-line-strong bg-transparent px-0 py-2.5 text-sm text-ink
+               placeholder:text-ink-subtle
+               focus:border-brand-600 focus:ring-0
+               disabled:cursor-not-allowed disabled:opacity-60;
+    }
+
+    .field-outline {
+        @apply block w-full rounded-lg border border-line-strong bg-white px-4 py-2.5 text-sm text-ink
+               placeholder:text-ink-subtle
+               focus:border-brand-600 focus:ring-2 focus:ring-brand-200
+               disabled:cursor-not-allowed disabled:opacity-60;
+    }
+
+    .field-error {
+        @apply border-danger-500/70 focus:border-danger-500 focus:ring-danger-500/20;
+    }
+
+    /* ------------------------------------------------------------------
+     | Button
+     ------------------------------------------------------------------ */
+    .btn,
+    .btn-primary,
+    .btn-outline,
+    .btn-secondary,
+    .btn-ghost,
+    .btn-danger {
+        @apply inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold
+               transition duration-150 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2
+               focus-visible:ring-brand-600 focus-visible:ring-offset-canvas
+               disabled:cursor-not-allowed disabled:opacity-60;
+    }
+
+    .btn-primary {
+        @apply bg-brand-600 text-white shadow-button hover:bg-brand-700 active:bg-brand-800;
+    }
+
+    /* Tombol sekunder bergaris biru — dipakai berdampingan dengan btn-primary. */
+    .btn-outline {
+        @apply border border-brand-600 bg-white text-brand-600 hover:bg-brand-50 active:bg-brand-100;
+    }
+
+    .btn-secondary {
+        @apply border border-line-strong bg-white text-ink hover:bg-surface-sunken active:bg-surface-field;
+    }
+
+    .btn-ghost {
+        @apply text-ink-muted hover:bg-surface-sunken hover:text-ink;
+    }
+
+    .btn-danger {
+        @apply bg-danger-500 text-white hover:bg-danger-700;
+    }
+
+    .btn-block {
+        @apply w-full py-3;
+    }
+
+    /* ------------------------------------------------------------------
+     | Surface
+     ------------------------------------------------------------------ */
+    .card {
+        @apply rounded-2xl border border-line bg-surface-raised shadow-card;
+    }
+
+    .badge,
+    .badge-neutral,
+    .badge-brand,
+    .badge-success,
+    .badge-warning,
+    .badge-danger {
+        @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold;
+    }
+
+    .badge-neutral { @apply bg-surface-field text-ink-muted; }
+    .badge-brand   { @apply bg-brand-100 text-brand-800; }
+    .badge-success { @apply bg-success-50 text-success-700; }
+    .badge-warning { @apply bg-warning-50 text-warning-700; }
+    .badge-danger  { @apply bg-danger-100 text-danger-700; }
+
+    /* ------------------------------------------------------------------
+     | Alert — nada warna mengikuti mockup hasil verifikasi.
+     ------------------------------------------------------------------ */
+    .alert,
+    .alert-success,
+    .alert-danger,
+    .alert-warning,
+    .alert-info {
+        @apply flex items-start gap-4 rounded-2xl px-6 py-5;
+    }
+
+    .alert-success { @apply bg-success-50 text-success-700; }
+    .alert-danger  { @apply bg-danger-100 text-danger-700; }
+    .alert-warning { @apply bg-warning-50 text-warning-700; }
+    .alert-info    { @apply bg-brand-50 text-brand-800; }
+
+    .divider-label {
+        @apply flex items-center gap-4 text-xs font-semibold uppercase tracking-label text-ink-subtle;
+    }
+
+    .divider-label::before,
+    .divider-label::after {
+        @apply h-px flex-1 bg-line content-[''];
+    }
+
+    /* ------------------------------------------------------------------
+     | Navigasi sidebar (app shell)
+     ------------------------------------------------------------------ */
+    .side-link,
+    .side-link-active {
+        @apply flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium text-ink-muted
+               transition hover:bg-surface-sunken hover:text-ink;
+    }
+
+    .side-link-active {
+        @apply bg-brand-600 text-white hover:bg-brand-700 hover:text-white;
+    }
+}

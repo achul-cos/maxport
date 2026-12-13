@@ -1,0 +1,31 @@
+# Dokumentasi MAXPORT
+
+MAXPORT membantu eksportir Indonesia mengidentifikasi kandidat HS Code dan menyiapkan dokumen ekspor. Laravel menangani identifikasi produk dan dokumen. Folder `ai/` berisi kerangka FastAPI untuk fitur pemeriksaan dokumen.
+
+| Dokumen | Isi |
+| --- | --- |
+| [PRD](PRD.md) | Tujuan produk, cakupan saat ini, dan rencana fitur. |
+| [API](API.md) | Payload internal hasil identifikasi dan batas integrasi FastAPI. |
+| [Arsitektur](ARCHITECTURE.md) | Komponen sistem, alur data, dan tanggung jawab tim. |
+| [Desain](DESIGN.md) | Alur pengguna dan status yang ditampilkan pada tiap tahap. |
+
+## Pengembangan lokal
+
+Gunakan `compose.yml` dari root proyek. `.env.example` di root adalah template bersama. Simpan konfigurasi runtime di luar repo dan set `COMPOSE_ENV_FILES` ke path file tersebut.
+
+```sh
+[ -f "$HOME/.maxport.env" ] || cp .env.example "$HOME/.maxport.env"
+export COMPOSE_ENV_FILES="$HOME/.maxport.env"
+docker compose build app
+docker compose run --rm --no-deps app php artisan key:generate --show
+```
+
+Isi kredensial lokal dan simpan hasil pembuatan kunci sebagai `APP_KEY` di file runtime, lalu jalankan `docker compose up -d --build`. Di PowerShell, set variabel dengan `$env:COMPOSE_ENV_FILES = "<path-ke-file-runtime>"`.
+
+Laravel tersedia di `http://localhost:8080`. Service `setup` menyiapkan bucket RustFS, menjalankan migrasi, dan mengisi data referensi HS.
+
+Untuk menjalankan PHP langsung, atur `APP_KEY` dan pengaturan koneksi PostgreSQL sebagai variabel environment proses, lalu jalankan `composer setup` dari `web/`. Pengembang AI bisa bekerja mandiri dari `ai/` dengan memasang `requirements.txt` dan menjalankan `uvicorn app.main:app --reload`.
+
+## Integrasi berkelanjutan
+
+Workflow MAXPORT saat ini membangun stack lokal dan memeriksa Laravel serta seeder HS. Deployment produksi otomatis setelah push ke `main` akan ditambahkan melalui GitHub Actions.

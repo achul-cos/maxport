@@ -1,0 +1,141 @@
+x-laravel: &laravel
+  build:
+    context: .
+    dockerfile: web/Dockerfile
+  env_file: ${COMPOSE_ENV_FILES:-.env.example}
+  environment:
+    DB_CONNECTION: pgsql
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_DATABASE: ${DB_DATABASE:?Set DB_DATABASE in the runtime environment file}
+    DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in the runtime environment file}
+    DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the runtime environment file}
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in the runtime environment file}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in the runtime environment file}
+    AWS_ENDPOINT: http://rustfs:9000
+    AWS_USE_PATH_STYLE_ENDPOINT: "true"
+    DOCUMENTS_DISK: s3
+  volumes:
+    - storage_app:/app/storage/app
+  networks:
+    - maxport
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:?Set DB_DATABASE in the runtime environment file}
+      POSTGRES_USER: ${DB_USERNAME:?Set DB_USERNAME in the runtime environment file}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the runtime environment file}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - maxport
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rustfs-permissions:
+    image: busybox:1.37
+    command: ["chown", "10001:10001", "/data"]
+    network_mode: none
+    volumes:
+      - rustfs_data:/data
+
+  rustfs:
+    image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
+    restart: unless-stopped
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_ACCESS_KEY: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in the runtime environment file}
+      RUSTFS_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in the runtime environment file}
+    volumes:
+      - rustfs_data:/data
+    networks:
+      - maxport
+    depends_on:
+      rustfs-permissions:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  setup:
+    <<: *laravel
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        : "$${APP_KEY:?Set APP_KEY in the runtime environment file}"
+        php /usr/local/bin/ensure-media-bucket.php
+        if [ "$${SETUP_RUN_MIGRATE:-true}" = "true" ]; then
+          php artisan migrate --force
+          php artisan db:seed --class=HsIdentificationSeeder --force
+        fi
+        if [ "$${SETUP_RUN_SEED:-false}" = "true" ]; then
+          php artisan db:seed --force
+        fi
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  app:
+    <<: *laravel
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        : "$${APP_KEY:?Set APP_KEY in the runtime environment file}"
+        if [ "$${SETUP_RUN_STORAGE_LINK:-true}" = "true" ]; then
+          php artisan storage:link || true
+        fi
+        php artisan config:cache
+        php artisan route:cache
+        php artisan view:cache
+        exec supervisord -c /etc/supervisor/supervisord.conf
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *laravel
+    restart: unless-stopped
+    command:
+      - php
+      - artisan
+      - queue:work
+      - --sleep=3
+      - --tries=${QUEUE_TRIES:-3}
+      - --max-time=${QUEUE_MAX_TIME:-3600}
+      - --timeout=${QUEUE_TIMEOUT:-90}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      disable: true
+
+networks:
+  maxport:
+
+volumes:
+  postgres_data:
+  rustfs_data:
+  storage_app:
