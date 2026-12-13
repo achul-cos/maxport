@@ -3,3 +3,8 @@ uvicorn==0.48.0
 google-genai==2.18.1
 pydantic==2.13.4
 python-dotenv==1.2.2
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+Pillow==13.0.0
+pytesseract==0.3.13
+PyYAML==6.0.4
