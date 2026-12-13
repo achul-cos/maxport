@@ -15,11 +15,6 @@
         </div>
     </x-slot:header>
 
-    <link
-        rel="stylesheet"
-        href="{{ asset('css/product-flow.css') }}?v=6"
-    >
-
     @php
         $step = (int) trim($__env->yieldContent('step', '1'));
     @endphp

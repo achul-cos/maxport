@@ -17,7 +17,7 @@ Membantu eksportir Indonesia mengubah spesifikasi produk menjadi kandidat HS Cod
 | --- | --- |
 | Autentikasi, profil, identifikasi produk, dan riwayat | Tersedia di Laravel. |
 | Pertanyaan spesifikasi dan kandidat HS Code | Tersedia untuk produk yang didukung oleh aturan Laravel. |
-| Template Commercial Invoice | Tersedia dengan pengisian awal dan unduhan DOCX. |
+| Template Commercial Invoice | Tersedia dengan pengisian awal, simpan draft, preview, dan unduhan DOCX setelah validasi. |
 | Daftar persyaratan ekspor berdasarkan HS Code | Direncanakan sebagai katalog yang dikurasi dari sumber rujukan. Integrasi pemerintah belum tersedia. |
 | OCR gambar dokumen | Tersedia melalui FastAPI internal. |
 | Unggah dari Laravel dan pemeriksaan terhadap spesifikasi produk | Direncanakan. |
