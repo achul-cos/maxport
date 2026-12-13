@@ -40,6 +40,41 @@ Contoh ringkas bagian hasil klasifikasi dalam payload.
 
 `hs_code_8_candidate` adalah usulan dari aturan Laravel. `hs_code_8` memuat kode hasil review jika tersedia. Status dan penanda review harus dipertahankan saat data dipakai oleh modul dokumen.
 
-## Integrasi Laravel ke FastAPI
+## API OCR internal
+
+Service `ai` tersedia di `http://ai:8000` pada network Docker `maxport`.
+
+| Metode dan path | Fungsi |
+| --- | --- |
+| `GET /ocr/health` | Memastikan Tesseract serta data bahasa tersedia. |
+| `POST /ocr/classify` | Mengembalikan jenis dokumen dan skor pengenalannya. |
+| `POST /ocr/extract` | Mengembalikan teks, kolom terstruktur, dan temuan validasi dasar. |
+| `POST /ocr/extract/batch` | Menjalankan ekstraksi untuk hingga 10 gambar. |
+
+Kirim `multipart/form-data` dengan field `file` untuk satu gambar atau `files` untuk beberapa gambar. Format yang didukung adalah JPEG, PNG, dan WebP, dengan batas 20 MiB dan 24 megapiksel per gambar. Query `lang` opsional menerima `eng`, `ind`, atau `eng+ind` (default). Pada endpoint ekstraksi, query `document_type` opsional dapat memilih `commercial_invoice`, `packing_list`, `bill_of_lading`, atau `certificate_of_origin`.
+
+### Contoh gambar uji
+
+Folder [`ai/sample-data/`](../ai/sample-data/) berisi gambar asli dari commit OCR `85b74b3`.
+
+- [433934212_0017.bin.png](../ai/sample-data/433934212_0017.bin.png)
+- [sample.webp](../ai/sample-data/sample.webp)
+- [test_picture.jpg](../ai/sample-data/test_picture.jpg)
+
+Untuk mencoba pipeline lewat CLI, jalankan dari folder `ai/` setelah dependensi Python dan Tesseract terpasang.
+
+```sh
+python -m app.ocr.sample sample-data/sample.webp --json
+```
+
+Tanpa `--json`, perintah menampilkan transkrip teks.
+
+Jika FastAPI dijalankan langsung di port 8000, kirim contoh dari root proyek.
+
+```sh
+curl -F "file=@ai/sample-data/sample.webp" http://127.0.0.1:8000/ocr/extract
+```
+
+## Integrasi Laravel ke FastAPI yang direncanakan
 
 Kontrak REST reviewer belum ditetapkan. Rencana alurnya adalah Laravel memberikan dokumen yang sudah diisi, spesifikasi produk terkait, dan identitas template. FastAPI mengembalikan hasil pemeriksaan kelengkapan dan kesesuaian, beserta daftar temuan yang dapat ditindaklanjuti pengguna. Endpoint, autentikasi antarservice, cara mengirim file, dan skema respons akan dirancang bersama tim AI.

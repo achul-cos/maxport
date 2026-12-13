@@ -7,7 +7,7 @@
 | `web/` | Laravel, Blade, dan Vite. Menangani autentikasi, produk, klasifikasi HS, dan dokumen. |
 | PostgreSQL | Menyimpan produk, jawaban, hasil klasifikasi, metadata dokumen, dan data referensi terkurasi. |
 | RustFS | Menyimpan dokumen pada bucket privat. Laravel mengotorisasi akses dan meneruskan unduhan. |
-| `ai/` | Kerangka FastAPI untuk `maxport-reviewer`, dengan Dockerfile sendiri. |
+| `ai/` | FastAPI untuk ekstraksi OCR gambar dokumen dengan Tesseract dan OpenCV. |
 | Caddy | Pintu masuk HTTPS produksi untuk `www.maxport.my.id`. |
 
 ## Identifikasi HS Code
@@ -18,6 +18,6 @@ Sumber rujukan dan contoh evaluasi dari prototipe USB-C ikut dipindahkan ke seed
 
 ## Dokumen dan reviewer
 
-Laravel memakai hasil identifikasi untuk menyiapkan Commercial Invoice. Pada alur berikutnya, Laravel akan meneruskan dokumen yang telah diisi beserta spesifikasi produk ke reviewer. FastAPI mengembalikan hasil pemeriksaan kepada Laravel untuk ditampilkan ke pengguna. Laravel dan reviewer akan memakai network Docker yang sama saat service reviewer diintegrasikan. Akses publik masuk melalui web.
+Laravel memakai hasil identifikasi untuk menyiapkan Commercial Invoice. Service `ai` menyediakan OCR di `http://ai:8000` pada network `maxport` yang juga dipakai Laravel. Port service OCR hanya tersedia di network Docker. Pipeline mengolah gambar, mengenali jenis dokumen, mengekstrak kolom, dan memeriksa sebagian format kolom. Integrasi unggah dari Laravel dan pembandingan terhadap spesifikasi produk masih direncanakan.
 
 `web/Dockerfile` membangun image dan memuat konfigurasi Nginx, PHP-FPM, dan Supervisor. `compose.yml` menentukan perintah startup untuk setup, web, dan worker. `compose.prod.yml` menambahkan konfigurasi produksi dan ingress Caddy. Workflow GitHub saat ini menjalankan pemeriksaan CI. Rancangan deployment otomatis dari `main` menyusul.

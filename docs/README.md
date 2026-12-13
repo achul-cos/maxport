@@ -1,6 +1,6 @@
 # Dokumentasi MAXPORT
 
-MAXPORT membantu eksportir Indonesia mengidentifikasi kandidat HS Code dan menyiapkan dokumen ekspor. Laravel menangani identifikasi produk dan dokumen. Folder `ai/` berisi kerangka FastAPI untuk fitur pemeriksaan dokumen.
+MAXPORT membantu eksportir Indonesia mengidentifikasi kandidat HS Code dan menyiapkan dokumen ekspor. Laravel menangani identifikasi produk dan dokumen. Folder `ai/` berisi FastAPI untuk mengekstrak teks dan kolom dari gambar dokumen ekspor.
 
 | Dokumen | Isi |
 | --- | --- |
@@ -24,7 +24,7 @@ Isi kredensial lokal dan simpan hasil pembuatan kunci sebagai `APP_KEY` di file 
 
 Laravel tersedia di `http://localhost:8080`. Service `setup` menyiapkan bucket RustFS, menjalankan migrasi, dan mengisi data referensi HS.
 
-Untuk menjalankan PHP langsung, atur `APP_KEY` dan pengaturan koneksi PostgreSQL sebagai variabel environment proses, lalu jalankan `composer setup` dari `web/`. Pengembang AI bisa bekerja mandiri dari `ai/` dengan memasang `requirements.txt` dan menjalankan `uvicorn app.main:app --reload`.
+Untuk menjalankan PHP langsung, atur `APP_KEY` dan pengaturan koneksi PostgreSQL sebagai variabel environment proses, lalu jalankan `composer setup` dari `web/`. Untuk menjalankan OCR saja, gunakan `docker compose --env-file .env.example up -d --build ai` dari root. Untuk pengembangan langsung dari `ai/`, pasang `requirements.txt` dan Tesseract beserta data bahasa Inggris dan Indonesia, lalu jalankan `uvicorn app.main:app --reload`.
 
 ## Integrasi berkelanjutan
 
