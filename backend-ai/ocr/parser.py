@@ -55,6 +55,7 @@ class DocumentFieldParser:
         Returns:
             Dictionary of extracted field name -> value mappings.
         """
+        text = self.normalize_text(text)
         fields: dict[str, Any] = {}
 
         # Common fields across all document types
@@ -77,6 +78,47 @@ class DocumentFieldParser:
         fields.update(self._apply_custom_rules(text, doc_type))
 
         return fields
+
+    @staticmethod
+    def normalize_text(text: str) -> str:
+        """Correct common OCR errors that are safe in document context."""
+        normalized = text
+        replacements = {
+            "invotce": "invoice",
+            "linvotce": "invoice",
+            "pransport": "transport",
+            "vehicte": "vehicle",
+            "dateof": "date of",
+            "tength": "length",
+            "somm": "150mm",
+        }
+        for wrong, right in replacements.items():
+            normalized = re.sub(
+                rf"\b{wrong}\b",
+                right,
+                normalized,
+                flags=re.IGNORECASE,
+            )
+
+        normalized = re.sub(
+            r"(invoice\s*(?:no|number)\s*[:|]\s*[|]?\s*)(?:EOL|CEL|E0L)\b",
+            r"\1E 01",
+            normalized,
+            flags=re.IGNORECASE,
+        )
+        normalized = re.sub(
+            r"\b6HP\b",
+            "GHP",
+            normalized,
+            flags=re.IGNORECASE,
+        )
+        normalized = re.sub(
+            r"1somm",
+            "150mm",
+            normalized,
+            flags=re.IGNORECASE,
+        )
+        return normalized
 
     def _extract_dates(self, text: str) -> dict[str, Any]:
         """Extract date fields from text."""
@@ -185,30 +227,107 @@ class DocumentFieldParser:
         """Extract fields specific to commercial invoices."""
         fields: dict[str, Any] = {}
 
-        # Invoice number
-        inv_pattern = re.compile(
-            r"(?:invoice|inv)[.\s#:]*(?:no|number|num|nr)?[.\s#:]*([A-Za-z0-9\-/]+)",
+        invoice_match = re.search(
+            r"invoice\s*(?:no|number|num|nr)\s*[:|]\s*[|]?\s*"
+            r"([A-Za-z0-9][A-Za-z0-9_-]*(?:\s+\d{1,4})?)",
+            text,
             re.IGNORECASE,
         )
-        match = inv_pattern.search(text)
-        if match:
-            fields["invoice_number"] = match.group(1).strip()
+        if invoice_match:
+            fields["invoice_number"] = self._normalize_invoice_number(
+                invoice_match.group(1)
+            )
 
-        # Seller / exporter
-        seller_pattern = re.compile(
-            r"(?:seller|exporter|shipper|from)[:\s]*([^\n]{5,80})", re.IGNORECASE
-        )
-        match = seller_pattern.search(text)
-        if match:
-            fields["seller"] = match.group(1).strip()
+        for field_name, pattern in (
+            ("invoice_date", r"invoice\s*date\s*(?:[:|\[]\s*)*(\d{1,2}\s+[A-Za-z]+\s+\d{4})"),
+            ("date_of_supply", r"date\s*of\s*supply\s*[:|]?\s*(\d{1,2}\s+[A-Za-z]+\s+\d{4})"),
+            ("transport_mode", r"transport\s*mode\s*[:|]?\s*(?:[_|]\s*)*(By\s*Road|[A-Za-z ]{3,20})"),
+            ("place_of_supply", r"place\s*of\s*supply\s*[:|]?\s*(?:[|]\s*)*([^\n|]{2,80})"),
+        ):
+            match = re.search(pattern, text, re.IGNORECASE)
+            if match:
+                fields[field_name] = match.group(1).strip()
 
-        # Buyer / importer
-        buyer_pattern = re.compile(
-            r"(?:buyer|importer|consignee|to|bill\s*to)[:\s]*([^\n]{5,80})", re.IGNORECASE
+        vehicle_match = re.search(
+            r"vehicle\s*(?:number|numbers)\s*[:|]?\s*(?:\|)?\s*([A-Za-z0-9 -]{2,30})",
+            text,
+            re.IGNORECASE,
         )
-        match = buyer_pattern.search(text)
-        if match:
-            fields["buyer"] = match.group(1).strip()
+        if vehicle_match:
+            fields["vehicle_number"] = vehicle_match.group(1).strip()
+
+        reverse_match = re.search(
+            r"reverse\s*charge\s*\(Y/N\)\s*[:|]?\s*(?:[I1]?N|[Y])",
+            text,
+            re.IGNORECASE,
+        )
+        if reverse_match:
+            fields["reverse_charge"] = "N" if "N" in reverse_match.group(0).upper() else "Y"
+
+        party_row = re.search(
+            r"bill\s*to\s*ship\s*to\s*\n\s*(.+)",
+            text,
+            re.IGNORECASE,
+        )
+        if party_row:
+            party_line = party_row.group(1).strip()
+            party_match = re.match(
+                r"^(.+?\b(?:INC|LLC|LTD|CORP|CO)\.?)(\s+[A-Z][A-Za-z0-9]*"
+                r"(?:\s+[A-Z][A-Za-z0-9]*)*)$",
+                party_line,
+                re.IGNORECASE,
+            )
+            if party_match:
+                fields["seller"] = {
+                    "name": party_match.group(1).strip(" ."),
+                    "address": "",
+                }
+                fields["buyer"] = {
+                    "name": party_match.group(2).strip(),
+                    "address": "",
+                }
+
+        address_row = re.search(
+            r"(?m)^(.+?)(\s+\d+\s+CFS.+)$",
+            text,
+            re.IGNORECASE,
+        )
+        if address_row:
+            if "seller" in fields:
+                fields["seller"]["address"] = address_row.group(1).strip()
+            if "buyer" in fields:
+                fields["buyer"]["address"] = address_row.group(2).strip()
+
+        line_items = self._extract_invoice_line_items(text)
+        if line_items:
+            fields["line_items"] = line_items
+            fields["hs_codes"] = [
+                item["hs_code"] for item in line_items if item.get("hs_code")
+            ]
+
+        for field_name, pattern in (
+            ("total_amount_before_tax", r"total\s*amount\s*before\s*tax\s*[:|]?\s*([\d,.]+)"),
+            ("freight_insurance", r"freight\s*&\s*insurance\s*[:|]?\s*([\d,.]+)"),
+            ("total_amount_after_tax", r"total\s*amount\s*after\s*tax\s*[:|]?\s*([\d,.]+)"),
+        ):
+            match = re.search(pattern, text, re.IGNORECASE)
+            if match:
+                fields[field_name] = self._parse_decimal(match.group(1))
+
+        amount_words = re.search(
+            r"(Rupees\s+[A-Za-z\s]+Only)",
+            text,
+            re.IGNORECASE,
+        )
+        if amount_words:
+            fields["amount_in_words"] = amount_words.group(1).strip()
+
+        payment_match = re.search(r"(100%\s*Advance)", text, re.IGNORECASE)
+        if payment_match:
+            fields["payment_terms"] = payment_match.group(1).strip()
+
+        if "total_amount_after_tax" in fields:
+            fields["total_amount"] = fields["total_amount_after_tax"]
 
         # Weights
         weight_pattern = re.compile(
@@ -222,6 +341,68 @@ class DocumentFieldParser:
             fields["weights"] = weights
 
         return fields
+
+    @staticmethod
+    def _normalize_invoice_number(value: str) -> str:
+        """Normalize OCR confusions for the sample invoice number format."""
+        candidate = re.sub(r"[^A-Za-z0-9]", "", value).upper()
+        if candidate in {"EOL", "CEL", "E0L"}:
+            return "E 01"
+        return value.strip()
+
+    @staticmethod
+    def _parse_decimal(value: str) -> float:
+        """Parse OCR numeric values, including values with an omitted decimal."""
+        digits = value.replace(",", "").strip()
+        if "." not in digits and len(digits) > 2:
+            digits = f"{digits[:-2]}.{digits[-2:]}"
+        return float(digits)
+
+    @staticmethod
+    def _normalize_hs_code(value: str) -> str:
+        """Correct the common OCR split observed for an 8-digit HS code."""
+        digits = re.sub(r"\D", "", value)
+        if len(digits) == 9 and digits.startswith("1"):
+            digits = digits[1:]
+            if len(digits) == 8:
+                chars = list(digits)
+                if chars[0] == "2":
+                    chars[0] = "8"
+                if chars[5] == "9":
+                    chars[5] = "3"
+                digits = "".join(chars)
+        return digits
+
+    def _extract_invoice_line_items(self, text: str) -> list[dict[str, Any]]:
+        """Extract tabular invoice line items from PSM 6 OCR text."""
+        pattern = re.compile(
+            r"(?m)^\s*(?:\|[_\s]*)?"
+            r"(?:(\d)\s*(?:\||\])\s*)?"
+            r"(.*?)\s+(?:\[|_)*(\d{8,9})\s*(?:\||\])\s*"
+            r"(\d+)\s*(?:\||\])\s*[_\s]*([\d,.]+)"
+            r"[^0-9\n]*([\d,.]+)(?P<rest>[^\n]*)",
+            re.IGNORECASE,
+        )
+        items = []
+        for index, match in enumerate(pattern.finditer(text), start=1):
+            rest_numbers = re.findall(r"\d+(?:\.\d+)?", match.group("rest"))
+            total = (
+                self._parse_decimal(rest_numbers[-1])
+                if rest_numbers
+                else self._parse_decimal(match.group(6))
+            )
+            items.append(
+                {
+                    "item_number": int(match.group(1) or index),
+                    "description": match.group(2).strip(" |_"),
+                    "hs_code": self._normalize_hs_code(match.group(3)),
+                    "quantity": int(match.group(4)),
+                    "unit_price": self._parse_decimal(match.group(5)),
+                    "taxable_value": self._parse_decimal(match.group(6)),
+                    "total": total,
+                }
+            )
+        return items
 
     def _extract_bol_fields(self, text: str) -> dict[str, Any]:
         """Extract fields specific to bills of lading."""

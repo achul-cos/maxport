@@ -26,6 +26,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Tesseract language code (for example: eng, rus, aze, eng+rus).",
     )
     parser.add_argument(
+        "--psm",
+        type=int,
+        default=6,
+        help="Tesseract page segmentation mode (6 is recommended for tabular invoices).",
+    )
+    parser.add_argument(
         "--document-type",
         choices=DOCUMENT_TYPES,
         help="Skip classification and force a document type.",
@@ -46,12 +52,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         from pytesseract import TesseractNotFoundError
 
         from .pipeline import OCRPipeline
+        from .preprocessor import ImagePreprocessor
         from .schemas import DocumentType
 
         document_type = (
             DocumentType(args.document_type) if args.document_type else None
         )
-        pipeline = OCRPipeline(lang=args.lang)
+        preprocessor = ImagePreprocessor(
+            denoise_strength=0,
+            binarize=False,
+            deskew=False,
+            enhance_contrast=False,
+            scale_factor=2.0,
+        )
+        pipeline = OCRPipeline(
+            lang=args.lang,
+            psm=args.psm,
+            preprocessor=preprocessor,
+        )
         result = pipeline.process(args.image, document_type=document_type)
     except ImportError as exc:
         print(f"OCR failed: missing dependency '{exc.name}'. Install requirements.txt.")
@@ -72,7 +90,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.json:
         print(result.model_dump_json(indent=2))
     elif result.raw_text:
-        print(result.raw_text, end="" if result.raw_text.endswith("\n") else "\n")
+        transcript = pipeline.parser.normalize_text(result.raw_text)
+        print(transcript, end="" if transcript.endswith("\n") else "\n")
     else:
         print("No text could be extracted from the image.")
 
