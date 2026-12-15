@@ -1,0 +1,300 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ExportDocument;
+use App\Models\ProductExportCase;
+use App\Services\Documents\DocumentDefinitions;
+use App\Services\Documents\DocumentGenerator;
+use App\Services\Documents\DocumentPrefiller;
+use App\Services\Products\ExportDocumentPayload;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+
+/**
+ * Export Documents module (Generate Document).
+ * Reads identification results ONLY through ExportDocumentPayload and
+ * never writes to product_export_cases.
+ *
+ * Save actions on the form (field "action"):
+ *   draft    -> save what is typed (nothing mandatory), stay on the editor
+ *   preview  -> save as draft, then open the preview
+ *   generate -> full validation, then create the DOCX file
+ */
+class DocumentController extends Controller
+{
+    private const ACTIONS = ['draft', 'preview', 'generate'];
+
+    public function __construct(
+        private readonly ExportDocumentPayload $payloads,
+        private readonly DocumentPrefiller $prefiller,
+        private readonly DocumentGenerator $generator,
+    ) {
+    }
+
+    /** Export Document Center: pick an identified product + history of documents. */
+    public function index(Request $request)
+    {
+        $userId = $request->user()->id;
+
+        return view('documents.index', [
+            'cases' => ProductExportCase::where('user_id', $userId)
+                ->where('status', 'completed')
+                ->latest('classified_at')
+                ->get(),
+            'documents' => ExportDocument::with('exportCase')
+                ->where('user_id', $userId)
+                ->latest()
+                ->get(),
+            'types' => DocumentDefinitions::all(),
+        ]);
+    }
+
+    /** Document Center of ONE product: summary, progress and the document checklist. */
+    public function types(Request $request, string $caseId)
+    {
+        $case = $this->findCase($request, $caseId);
+        $payload = $this->payloads->forUser($request->user()->id, $caseId);
+
+        $documents = ExportDocument::where('user_id', $request->user()->id)
+            ->where('product_export_case_id', $caseId)
+            ->latest()
+            ->get()
+            ->groupBy('document_type');
+
+        $types = DocumentDefinitions::all();
+        $available = array_filter($types, fn ($t) => $t['available']);
+        $generatedTypes = collect($available)->filter(
+            fn ($t, $key) => ($documents[$key] ?? collect())->contains('status', 'generated')
+        )->count();
+
+        return view('documents.types', [
+            'exportCase' => $case,
+            'payload' => $payload,
+            'hsUnverified' => $this->prefiller->hsIsUnverified($payload),
+            'types' => $types,
+            'documents' => $documents,
+            'stats' => [
+                'supported' => count($types),
+                'available' => count($available),
+                'drafts' => $documents->flatten()->where('status', 'draft')->count(),
+                'generated' => $documents->flatten()->where('status', 'generated')->count(),
+                'generated_types' => $generatedTypes,
+                'percent' => count($available) > 0 ? (int) round($generatedTypes / count($available) * 100) : 0,
+            ],
+        ]);
+    }
+
+    /** Editor for a NEW document, pre-filled from the identification data. */
+    public function create(Request $request, string $caseId, string $type)
+    {
+        $case = $this->findCase($request, $caseId);
+        abort_unless(DocumentDefinitions::available($type), 404);
+
+        $payload = $this->payloads->forUser($request->user()->id, $caseId);
+        $values = $this->prefiller->commercialInvoice($payload);
+
+        return $this->editorView($type, $case->product_name, $values, [
+            'autofilled' => $this->prefiller->autofilledKeys($values),
+            'hsUnverified' => $this->prefiller->hsIsUnverified($payload),
+            'action' => route('documents.store', [$caseId, $type]),
+            'method' => 'POST',
+            'title' => 'Create '.DocumentDefinitions::get($type)['label'],
+            'document' => null,
+        ]);
+    }
+
+    public function store(Request $request, string $caseId, string $type)
+    {
+        $this->findCase($request, $caseId);
+        abort_unless(DocumentDefinitions::available($type), 404);
+
+        $action = $this->action($request);
+        $data = $this->validated($request->all(), $type, $action !== 'generate');
+
+        $payload = $this->payloads->forUser($request->user()->id, $caseId);
+        $values = $this->prefiller->commercialInvoice($payload);
+
+        $document = ExportDocument::create([
+            'user_id' => $request->user()->id,
+            'product_export_case_id' => $caseId,
+            'document_type' => $type,
+            'document_number' => $data['invoice_number'] ?? null,
+            'document_date' => $data['invoice_date'] ?? null,
+            'status' => 'draft',
+            'data' => $data,
+            'source_snapshot' => array_merge($payload, [
+                'document_meta' => ['autofilled' => $this->prefiller->autofilledKeys($values)],
+            ]),
+        ]);
+
+        return $this->afterSave($document, $action);
+    }
+
+    /** Preview (paper view) + final review. */
+    public function show(Request $request, string $documentId)
+    {
+        $document = $this->findDocument($request, $documentId);
+        $data = $document->data;
+        $filled = fn ($v) => is_string($v) ? trim($v) !== '' : ($v !== null && $v !== '');
+        $hsUnverified = $this->prefiller->hsIsUnverified($document->source_snapshot ?? []);
+
+        return view('documents.show', [
+            'document' => $document,
+            'definition' => DocumentDefinitions::get($document->document_type),
+            'totals' => $this->generator->totals($data),
+            'hsUnverified' => $hsUnverified,
+            'completion' => DocumentDefinitions::completion($document->document_type, $data),
+            'checklist' => [
+                ['label' => 'Buyer details completed', 'ok' => $filled($data['buyer_name'] ?? null) && $filled($data['buyer_address'] ?? null)],
+                ['label' => 'Exporter identity (NIB or NPWP) provided', 'ok' => $filled($data['exporter_nib'] ?? null) || $filled($data['exporter_npwp'] ?? null)],
+                ['label' => 'Goods, quantity and price completed', 'ok' => $filled($data['product_name'] ?? null) && $filled($data['quantity'] ?? null) && $filled($data['unit'] ?? null) && $filled($data['unit_price'] ?? null)],
+                ['label' => 'HS Code verified', 'ok' => ! $hsUnverified && $filled($data['hs_code'] ?? null)],
+            ],
+        ]);
+    }
+
+    public function edit(Request $request, string $documentId)
+    {
+        $document = $this->findDocument($request, $documentId);
+
+        return $this->editorView($document->document_type, $document->exportCase->product_name ?? '', $document->data, [
+            'autofilled' => $document->source_snapshot['document_meta']['autofilled'] ?? [],
+            'hsUnverified' => $this->prefiller->hsIsUnverified($document->source_snapshot ?? []),
+            'action' => route('documents.update', $document->id),
+            'method' => 'PUT',
+            'title' => 'Edit '.($document->document_number ?: 'draft document'),
+            'document' => $document,
+        ]);
+    }
+
+    public function update(Request $request, string $documentId)
+    {
+        $document = $this->findDocument($request, $documentId);
+        $action = $this->action($request);
+        $data = $this->validated($request->all(), $document->document_type, $action !== 'generate');
+
+        // Only this document's own data changes. product_export_cases is untouched.
+        $document->update([
+            'data' => $data,
+            'document_number' => $data['invoice_number'] ?? null,
+            'document_date' => $data['invoice_date'] ?? null,
+            'status' => 'draft',
+            'revision' => $document->revision + 1,
+        ]);
+
+        return $this->afterSave($document, $action);
+    }
+
+    /** "Generate DOCX" from the preview page, using the data already saved. */
+    public function generate(Request $request, string $documentId)
+    {
+        $document = $this->findDocument($request, $documentId);
+        $type = $document->document_type;
+
+        try {
+            $this->validated($document->data, $type, false);
+        } catch (ValidationException $exception) {
+            return redirect()->route('documents.edit', $document->id)->withErrors($exception->validator);
+        }
+
+        return $this->afterSave($document, 'generate');
+    }
+
+    public function download(Request $request, string $documentId)
+    {
+        $document = $this->findDocument($request, $documentId);
+
+        abort_unless(
+            $document->status === 'generated'
+            && $document->file_path
+            && Storage::disk($document->file_disk)->exists($document->file_path),
+            404
+        );
+
+        $label = Str::slug(DocumentDefinitions::get($document->document_type)['label']);
+        $number = Str::slug((string) $document->document_number);
+
+        return Storage::disk($document->file_disk)->download($document->file_path, "{$label}-{$number}.docx");
+    }
+
+    // ---------------------------------------------------------------------
+
+    private function editorView(string $type, string $productName, array $values, array $extra)
+    {
+        return view('documents.form', array_merge([
+            'type' => $type,
+            'productName' => $productName,
+            'sections' => DocumentDefinitions::sections($type),
+            'values' => $values,
+            'completion' => DocumentDefinitions::completion($type, $values),
+        ], $extra));
+    }
+
+    private function action(Request $request): string
+    {
+        $action = (string) $request->input('action', 'generate');
+
+        return in_array($action, self::ACTIONS, true) ? $action : 'generate';
+    }
+
+    private function afterSave(ExportDocument $document, string $action)
+    {
+        if ($action === 'generate') {
+            try {
+                $this->generator->generate($document);
+            } catch (RuntimeException $e) {
+                return redirect()->route('documents.edit', $document->id)
+                    ->withErrors(['file' => 'Your data was saved, but the DOCX file could not be generated. Please try again.']);
+            }
+
+            return redirect()->route('documents.show', $document->id)
+                ->with('success', 'Document generated successfully. You can review and download it below.');
+        }
+
+        if ($action === 'preview') {
+            return redirect()->route('documents.show', $document->id)
+                ->with('success', 'Draft saved. This is a preview; generate the DOCX when everything is complete.');
+        }
+
+        return redirect()->route('documents.edit', $document->id)
+            ->with('success', 'Draft saved.');
+    }
+
+    private function validated(array $input, string $type, bool $draft): array
+    {
+        $data = Validator::make(
+            $input,
+            DocumentDefinitions::rules($type, $draft),
+            DocumentDefinitions::messages($type)
+        )->validate();
+
+        // Cross-field rule: the grand total can never be negative.
+        if (! $draft && $this->generator->totals($data)['grand_total'] < 0) {
+            throw ValidationException::withMessages([
+                'discount' => 'Discount cannot be larger than the total of the goods and other amounts.',
+            ]);
+        }
+
+        return $data;
+    }
+
+    /** Only the owner's COMPLETED identification can be used. Others get 404 (same as Maya's module). */
+    private function findCase(Request $request, string $caseId): ProductExportCase
+    {
+        return ProductExportCase::where('user_id', $request->user()->id)
+            ->where('status', 'completed')
+            ->findOrFail($caseId);
+    }
+
+    private function findDocument(Request $request, string $documentId): ExportDocument
+    {
+        return ExportDocument::with('exportCase')
+            ->where('user_id', $request->user()->id)
+            ->findOrFail($documentId);
+    }
+}

@@ -1,0 +1,46 @@
+x-production-environment: &production-environment
+  APP_ENV: production
+  APP_DEBUG: "false"
+  APP_URL: https://www.maxport.my.id
+  SESSION_SECURE_COOKIE: "true"
+  GOOGLE_REDIRECT_URI: https://www.maxport.my.id/auth/google/callback
+
+services:
+  setup:
+    environment: *production-environment
+
+  app:
+    environment: *production-environment
+    ports: !reset []
+
+  worker:
+    environment: *production-environment
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - maxport
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+configs:
+  caddyfile:
+    content: |
+      www.maxport.my.id {
+          reverse_proxy app:8080
+      }

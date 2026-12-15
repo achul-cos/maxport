@@ -1,0 +1,46 @@
+name: MAXPORT
+
+on:
+  push:
+    branches: [main, laravel]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure the test stack
+        run: |
+          export COMPOSE_ENV_FILES="$RUNNER_TEMP/maxport.env"
+          cp .env.example "$COMPOSE_ENV_FILES"
+          sed -i "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" "$COMPOSE_ENV_FILES"
+          echo "COMPOSE_ENV_FILES=$COMPOSE_ENV_FILES" >> "$GITHUB_ENV"
+          docker compose config --quiet
+          docker compose -f compose.yml -f compose.prod.yml config --quiet
+
+      - name: Build and start the local stack
+        run: docker compose up -d --build --wait --wait-timeout 180
+
+      - name: Check Laravel and seeded HS reference data
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8080/up
+          docker compose exec -T app php -r '
+            require "vendor/autoload.php";
+            $app = require "bootstrap/app.php";
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            exit($app->make(App\Services\Compliance\UsbCHsDataset::class)->available() ? 0 : 1);
+          '
+
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Clean up the test stack
+        if: always()
+        run: docker compose down --volumes
