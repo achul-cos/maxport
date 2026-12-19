@@ -57,6 +57,21 @@
                              required autocomplete="new-password" />
         </x-form.field>
 
+        <fieldset>
+            <legend class="text-sm font-semibold text-ink">I am a</legend>
+            <div class="mt-2 flex gap-6 text-sm text-ink">
+                <label class="flex items-center gap-2">
+                    <input type="radio" name="role" value="exporter" @checked(old('role', 'exporter') === 'exporter')>
+                    Exporter
+                </label>
+                <label class="flex items-center gap-2">
+                    <input type="radio" name="role" value="buyer" @checked(old('role') === 'buyer')>
+                    Buyer
+                </label>
+            </div>
+            <x-input-error :messages="$errors->get('role')" class="mt-2" />
+        </fieldset>
+
         <x-recaptcha />
 
         <x-primary-button class="btn-block !mt-8">Sign Up</x-primary-button>

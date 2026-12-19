@@ -35,6 +35,7 @@ RUN apk add --no-cache \
         intl \
         zip \
         opcache \
+        pcntl \ 
     && apk del .build-deps \
     && rm -rf /tmp/*
 
@@ -175,6 +176,17 @@ http {
             try_files $uri $uri/ /index.php?$query_string;
         }
 
+        # WebSocket chat (Laravel Reverb). Hanya /app/ yang dibuka ke luar;
+        # API publish (/apps/) dipakai Laravel lewat localhost.
+        location /app/ {
+            proxy_pass http://127.0.0.1:8081;
+            proxy_http_version 1.1;
+            proxy_set_header Host $http_host;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "upgrade";
+            proxy_read_timeout 3600;
+        }
+
         location ~ \.php$ {
             fastcgi_pass 127.0.0.1:9000;
             fastcgi_index index.php;
@@ -218,6 +230,18 @@ autostart=true
 autorestart=true
 startretries=3
 priority=20
+stdout_logfile=/dev/stdout
+stdout_logfile_maxbytes=0
+stderr_logfile=/dev/stderr
+stderr_logfile_maxbytes=0
+
+[program:reverb]
+command=php /app/artisan reverb:start --host=127.0.0.1 --port=8081
+user=www-data
+autostart=true
+autorestart=true
+startretries=3
+priority=30
 stdout_logfile=/dev/stdout
 stdout_logfile_maxbytes=0
 stderr_logfile=/dev/stderr

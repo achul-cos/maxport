@@ -3,13 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Models\ProductExportCase;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request): View|RedirectResponse
     {
+        // Dashboard berisi statistik ekspor; buyer diarahkan ke katalog.
+        if ($request->user()->isBuyer()) {
+            return redirect()->route('catalog.index');
+        }
+
         $query = ProductExportCase::query()
             ->where('user_id', $request->user()->id);
 

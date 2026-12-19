@@ -2,6 +2,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{ csrf_token() }}">
+@auth
+    <meta name="user-id" content="{{ auth()->id() }}">
+    @if (config('broadcasting.default') === 'reverb')
+        <meta name="reverb-key" content="{{ config('broadcasting.connections.reverb.key') }}">
+        <meta name="reverb-host" content="{{ config('maxport.websocket.host') }}">
+        <meta name="reverb-port" content="{{ config('maxport.websocket.port') }}">
+        <meta name="reverb-scheme" content="{{ config('maxport.websocket.scheme') }}">
+    @endif
+@endauth
 
 <title>{{ isset($title) ? $title . ' — ' : '' }}{{ config('app.name', 'MAXPORT') }}</title>
 

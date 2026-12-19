@@ -15,6 +15,13 @@ x-laravel: &laravel
     AWS_ENDPOINT: http://rustfs:9000
     AWS_USE_PATH_STYLE_ENDPOINT: "true"
     DOCUMENTS_DISK: s3
+    BROADCAST_CONNECTION: reverb
+    REVERB_APP_ID: ${REVERB_APP_ID:-maxport}
+    REVERB_APP_KEY: ${REVERB_APP_KEY:-maxport-local-key}
+    REVERB_APP_SECRET: ${REVERB_APP_SECRET:-maxport-local-secret}
+    REVERB_HOST: 127.0.0.1
+    REVERB_PORT: "8081"
+    REVERB_SCHEME: http
   volumes:
     - storage_app:/app/storage/app
   networks:

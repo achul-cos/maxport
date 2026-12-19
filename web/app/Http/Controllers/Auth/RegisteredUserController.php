@@ -38,6 +38,7 @@ class RegisteredUserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
+            'role' => ['nullable', 'in:'.User::ROLE_EXPORTER.','.User::ROLE_BUYER],
             'g-recaptcha-response' => [new Recaptcha],
         ]);
 
@@ -45,6 +46,7 @@ class RegisteredUserController extends Controller
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
+            'role' => $request->input('role') ?: User::ROLE_EXPORTER,
         ]);
 
         event(new Registered($user));
@@ -53,7 +55,7 @@ class RegisteredUserController extends Controller
 
         // Signed up right after finishing the guest quiz? Skip the dashboard
         // and take them straight to their result.
-        if ($claimed = $this->finalizer->claimPending($user)) {
+        if ($user->isExporter() && ($claimed = $this->finalizer->claimPending($user))) {
             return redirect()->route('products.show', $claimed);
         }
 

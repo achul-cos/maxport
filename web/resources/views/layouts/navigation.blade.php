@@ -1,4 +1,8 @@
-@php $items = collect(config('maxport.nav')); @endphp
+@php
+    $items = collect(config('maxport.nav'))
+        ->filter(fn ($item) => in_array(Auth::user()->role, $item['roles'] ?? ['exporter'], true));
+    $unread = Auth::user()->unreadMessagesCount();
+@endphp
 
 <header x-data="{ mobileMenu: false }" class="sticky top-0 z-40 border-b border-line bg-surface">
     <div class="flex h-16 items-center gap-3 px-4 sm:px-6">
@@ -64,6 +68,9 @@
                     :disabled="! $item['route']"
                     :icon="$item['icon']">
                     {{ $item['label'] }}
+                @if ($item['route'] === 'messages.index')
+                    <span data-unread-badge @class(['ms-1 rounded-full bg-brand-600 px-2 text-xs font-bold text-white', 'hidden' => ! $unread])>{{ $unread }}</span>
+                @endif
                 </x-side-link>
             @endforeach
 
