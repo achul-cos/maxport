@@ -23,11 +23,54 @@ function createEcho() {
     });
 }
 
+const pad = (n) => String(n).padStart(2, '0');
+const sameDay = (a, b) => a.toDateString() === b.toDateString();
+
 export default function registerChat(Alpine) {
+    // "10:24" untuk hari ini, "20 Dec" untuk hari lain, dalam zona waktu browser.
+    Alpine.magic('shortTime', () => (iso) => {
+        const date = new Date(iso);
+        return sameDay(date, new Date())
+            ? `${pad(date.getHours())}:${pad(date.getMinutes())}`
+            : date.toLocaleDateString([], { day: '2-digit', month: 'short' });
+    });
+
     const userId = Number(document.querySelector('meta[name="user-id"]')?.content);
     if (!userId) return;
 
     const echo = createEcho();
+
+    Alpine.data('conversationList', ({ items, activeId, listUrl }) => ({
+        items,
+        activeId,
+        query: '',
+
+        get filtered() {
+            const q = this.query.trim().toLowerCase();
+            if (!q) return this.items;
+            return this.items.filter((i) => [i.name, i.product, i.preview].some((t) => (t || '').toLowerCase().includes(q)));
+        },
+
+        // Pesan baru: perbarui cuplikan, jam, badge, lalu naikkan ke paling atas.
+        onActivity({ message, own }) {
+            const item = this.items.find((i) => i.id === message.conversation_id);
+            if (!item) return this.reload();
+
+            item.preview = message.body;
+            item.time = message.created_at;
+            item.unread = own || item.id === this.activeId ? 0 : item.unread + 1;
+            this.items = [item, ...this.items.filter((i) => i !== item)];
+        },
+
+        async reload() {
+            try {
+                const response = await fetch(listUrl, { headers: { Accept: 'application/json' } });
+                if (response.ok) this.items = (await response.json()).items;
+            } catch {
+                // Daftar diperbarui lagi pada pesan berikutnya.
+            }
+        },
+    }));
 
     Alpine.data('chatRoom', ({ conversationId, messages, sendUrl, updatesUrl }) => ({
         messages,
@@ -99,6 +142,7 @@ export default function registerChat(Alpine) {
                 await this.sync();
                 this.add(message);
                 this.body = '';
+                window.dispatchEvent(new CustomEvent('conversation-activity', { detail: { message, own: true } }));
             } catch {
                 this.error = 'Message was not sent. Please try again.';
             } finally {
@@ -107,7 +151,21 @@ export default function registerChat(Alpine) {
         },
 
         time(iso) {
-            return new Date(iso).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+            const date = new Date(iso);
+            return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        },
+
+        // Pemisah tanggal ("Today") muncul saat hari berbeda dari pesan sebelumnya.
+        dayLabel(index) {
+            const date = new Date(this.messages[index].created_at);
+            const previous = index > 0 ? new Date(this.messages[index - 1].created_at) : null;
+            if (previous && sameDay(date, previous)) return '';
+
+            const now = new Date();
+            const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+            if (sameDay(date, now)) return 'Today';
+            if (sameDay(date, yesterday)) return 'Yesterday';
+            return date.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
         },
 
         scroll() {
@@ -115,14 +173,11 @@ export default function registerChat(Alpine) {
         },
     }));
 
-    // Notifikasi pesan baru di halaman mana pun.
+    // Pesan masuk di halaman mana pun: segarkan daftar percakapan dan badge menu.
     echo?.private(`users.${userId}`).listen('.message.sent', (message) => {
-        if (document.querySelector(`[data-conversation="${message.conversation_id}"]`)) return;
+        window.dispatchEvent(new CustomEvent('conversation-activity', { detail: { message, own: false } }));
 
-        if (document.querySelector('[data-inbox]')) {
-            window.location.reload();
-            return;
-        }
+        if (document.querySelector(`[data-conversation="${message.conversation_id}"]`)) return;
 
         document.querySelectorAll('[data-unread-badge]').forEach((badge) => {
             badge.textContent = Number(badge.textContent || 0) + 1;

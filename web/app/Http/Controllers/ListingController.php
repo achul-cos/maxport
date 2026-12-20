@@ -95,6 +95,8 @@ class ListingController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:5000'],
+            'hs_code' => ['nullable', 'regex:/^\d{4}(\.?\d{2}){0,2}$/'],
+            'location' => ['nullable', 'string', 'max:255'],
             'price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'moq' => ['nullable', 'integer', 'min:1', 'max:1000000000'],
             'unit' => ['required', 'string', 'max:30'],

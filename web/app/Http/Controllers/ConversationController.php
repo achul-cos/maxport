@@ -14,19 +14,15 @@ use Throwable;
 
 class ConversationController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $me = $request->user();
+        $items = $this->listItems($request->user());
 
-        $conversations = Conversation::for($me)
-            ->with(['buyer', 'exporter', 'listing', 'messages' => fn ($q) => $q->latest('id')->limit(1)])
-            ->withCount(['messages as unread_count' => fn ($q) => $q->whereNull('read_at')->where('sender_id', '!=', $me->id)])
-            // Percakapan kosong tidak muncul di kotak masuk eksportir.
-            ->when($me->isExporter(), fn ($q) => $q->whereNotNull('last_message_at'))
-            ->orderByRaw('COALESCE(last_message_at, created_at) DESC')
-            ->paginate(20);
+        if ($request->wantsJson()) {
+            return response()->json(['items' => $items]);
+        }
 
-        return view('messages.index', compact('conversations'));
+        return view('messages.index', ['items' => $items, 'conversation' => null]);
     }
 
     /** Buyer memilih eksportir untuk memulai percakapan tanpa produk tertentu. */
@@ -57,8 +53,9 @@ class ConversationController extends Controller
         $messages = $conversation->messages()->latest('id')->limit(200)->get()->reverse()
             ->map->toChatArray()->values();
 
-        return view('messages.show', [
-            'conversation' => $conversation->load(['buyer', 'exporter', 'listing']),
+        return view('messages.index', [
+            'items' => $this->listItems($request->user()),
+            'conversation' => $conversation->load(['listing']),
             'partner' => $conversation->partnerOf($request->user()),
             'messages' => $messages,
         ]);
@@ -100,13 +97,50 @@ class ConversationController extends Controller
         return response()->json(['message' => $message->toChatArray()], 201);
     }
 
+    /** Daftar percakapan di panel kiri, urut dari pesan terbaru. */
+    private function listItems(User $me): array
+    {
+        return Conversation::for($me)
+            ->with(['buyer', 'exporter', 'listing', 'latestMessage'])
+            ->withCount(['messages as unread_count' => fn ($q) => $q->whereNull('read_at')->where('sender_id', '!=', $me->id)])
+            // Ruang yang belum berisi pesan tidak muncul di kotak masuk eksportir.
+            ->when($me->isExporter(), fn ($q) => $q->whereNotNull('last_message_at'))
+            ->orderByRaw('COALESCE(last_message_at, created_at) DESC')
+            ->limit(100)
+            ->get()
+            ->map(function (Conversation $conversation) use ($me) {
+                $partner = $conversation->partnerOf($me);
+
+                return [
+                    'id' => $conversation->id,
+                    'name' => $partner->name,
+                    'initials' => $this->initials($partner->name),
+                    'product' => $conversation->listing?->name,
+                    'preview' => $conversation->latestMessage?->body ?? '',
+                    'time' => ($conversation->last_message_at ?? $conversation->created_at)->toIso8601String(),
+                    'unread' => (int) $conversation->unread_count,
+                    'url' => route('messages.show', $conversation),
+                ];
+            })
+            ->all();
+    }
+
+    private function initials(string $name): string
+    {
+        return collect(preg_split('/\s+/', trim($name)))->filter()->take(2)
+            ->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('') ?: '?';
+    }
+
+    /** Satu ruang per pasangan buyer-eksportir; produk yang dibahas menjadi konteks terbarunya. */
     private function open(User $buyer, int $exporterId, ?int $listingId): RedirectResponse
     {
-        $conversation = Conversation::firstOrCreate([
-            'buyer_id' => $buyer->id,
-            'exporter_id' => $exporterId,
-            'listing_id' => $listingId,
-        ]);
+        $pair = ['buyer_id' => $buyer->id, 'exporter_id' => $exporterId];
+
+        $conversation = Conversation::where($pair)->first() ?? Conversation::createOrFirst($pair);
+
+        if ($listingId !== null && (int) $conversation->listing_id !== $listingId) {
+            $conversation->update(['listing_id' => $listingId]);
+        }
 
         return redirect()->route('messages.show', $conversation);
     }

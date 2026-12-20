@@ -32,7 +32,7 @@ class ChatTest extends TestCase
         $this->actingAs($exporter)->get(route('listings.index'))->assertOk()->assertSee('Kopi Gayo');
 
         $this->actingAs($buyer)->get(route('catalog.index', ['q' => 'kopi']))->assertOk()->assertSee('Kopi Gayo');
-        $this->actingAs($buyer)->get(route('catalog.show', $listing))->assertOk()->assertSee('Message exporter');
+        $this->actingAs($buyer)->get(route('catalog.show', $listing))->assertOk()->assertSee('Contact Exporter');
         $this->actingAs($buyer)->get(route('catalog.image', $listing))->assertOk();
 
         // Klik dua kali tetap satu percakapan.
@@ -41,12 +41,31 @@ class ChatTest extends TestCase
         $this->assertSame(1, Conversation::count());
         $conversation = Conversation::firstOrFail();
 
+        // Produk lain dari eksportir yang sama tetap memakai ruang yang sama,
+        // hanya konteks produknya yang berganti.
+        $other = new Listing(['name' => 'Kopi Toraja', 'description' => 'Robusta', 'unit' => 'kg', 'hs_code' => '0901.11']);
+        $other->user_id = $exporter->id;
+        $other->save();
+        $this->actingAs($buyer)->post(route('messages.about', $other))->assertRedirect(route('messages.show', $conversation));
+        $this->assertSame(1, Conversation::count());
+        $this->assertSame($other->id, $conversation->fresh()->listing_id);
+
+        // Eksportir lain = ruang lain.
+        $rival = User::factory()->create(['role' => 'exporter']);
+        $rivalListing = new Listing(['name' => 'Teh', 'description' => 'Hitam', 'unit' => 'kg']);
+        $rivalListing->user_id = $rival->id;
+        $rivalListing->save();
+        $this->actingAs($buyer)->post(route('messages.about', $rivalListing));
+        $this->assertSame(2, Conversation::count());
+
         $this->actingAs($buyer)->postJson(route('messages.send', $conversation), ['body' => 'Halo'])->assertCreated();
         Event::assertDispatched(MessageSent::class);
         $this->assertSame(1, $exporter->unreadMessagesCount());
 
         $this->actingAs($exporter)->get(route('messages.index'))->assertOk()->assertSee('Halo');
-        $this->actingAs($exporter)->get(route('messages.show', $conversation))->assertOk()->assertSee('Kopi Gayo');
+        $this->actingAs($exporter)->getJson(route('messages.index'))->assertJsonPath('items.0.preview', 'Halo')->assertJsonPath('items.0.unread', 1);
+        $this->assertSame(1, $exporter->unreadMessagesCount());
+        $this->actingAs($exporter)->get(route('messages.show', $conversation))->assertOk()->assertSee('Kopi Toraja')->assertSee('HS 0901.11');
         $this->assertSame(0, $exporter->unreadMessagesCount());
         $this->actingAs($exporter)->getJson(route('messages.updates', $conversation))->assertJsonPath('messages.0.body', 'Halo');
     }
