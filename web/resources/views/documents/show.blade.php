@@ -6,12 +6,12 @@
 
 @section('content')
 <div class="doc-grid">
-    <div class="card m-0">
+    <div class="card" style="margin:0">
         <h2>{{ $definition['label'] }} - {{ $document->document_number ?: 'no number yet' }}</h2>
-        @include('documents.partials.invoice-paper')
+        @include($definition['paper'])
     </div>
 
-    <aside class="card doc-aside m-0">
+    <aside class="card doc-aside" style="margin:0">
         <h2>Final review</h2>
 
         <p>
@@ -47,7 +47,7 @@
             @elseif($completion['complete'])
                 <form method="post" action="{{ route('documents.generate', $document->id) }}">
                     @csrf
-                    <button class="btn btn-primary w-full" type="submit">Generate DOCX</button>
+                    <button class="btn btn-primary" type="submit" style="width:100%">Generate DOCX</button>
                 </form>
             @else
                 <p class="small-meta">Complete the missing information to generate the DOCX:

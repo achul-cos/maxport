@@ -9,7 +9,7 @@ use App\Models\User;
 use Database\Seeders\ProductCatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Foundation\Testing\TestCase;
+use Tests\TestCase;
 use ZipArchive;
 
 class DocumentInvoiceTest extends TestCase
@@ -164,7 +164,8 @@ class DocumentInvoiceTest extends TestCase
     {
         $case = $this->makeCase();
 
-        $this->actingAs($this->user)->get(route('documents.create', [$case->id, 'packing_list']))->assertNotFound();
+        // PEB Draft is still "coming soon"; Packing List and Shipping Instruction are implemented now.
+        $this->actingAs($this->user)->get(route('documents.create', [$case->id, 'peb_draft']))->assertNotFound();
         $this->actingAs($this->user)->get(route('documents.create', [$case->id, 'does_not_exist']))->assertNotFound();
     }
 
@@ -514,15 +515,15 @@ class DocumentInvoiceTest extends TestCase
             ->assertOk()
             ->assertSee('Selected export product')
             ->assertSee('Needs verification')
-            ->assertSee('0 of 1 available document')
+            ->assertSee('0 of 3 available document')
             ->assertSee('Not started');
 
         $this->createDocument($case);
 
         $this->actingAs($this->user)->get(route('documents.types', $case->id))
             ->assertOk()
-            ->assertSee('1 of 1 available document')
-            ->assertSee('100%')
+            ->assertSee('1 of 3 available document')
+            ->assertSee('33%')
             ->assertSee('Generated');
     }
 

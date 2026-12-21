@@ -15,6 +15,8 @@ use Illuminate\Validation\Rule;
 class DocumentDefinitions
 {
     public const COMMERCIAL_INVOICE = 'commercial_invoice';
+    public const PACKING_LIST = 'packing_list';
+    public const SHIPPING_INSTRUCTION = 'shipping_instruction';
 
     public const CURRENCIES = ['IDR' => 'IDR', 'USD' => 'USD', 'SGD' => 'SGD'];
     public const UNITS = ['PCS' => 'PCS', 'KG' => 'KG', 'BOX' => 'BOX', 'SET' => 'SET', 'CARTON' => 'CARTON', 'UNIT' => 'UNIT'];
@@ -22,6 +24,11 @@ class DocumentDefinitions
         'EXW' => 'EXW', 'FCA' => 'FCA', 'CPT' => 'CPT', 'CIP' => 'CIP', 'DAP' => 'DAP', 'DPU' => 'DPU',
         'DDP' => 'DDP', 'FAS' => 'FAS', 'FOB' => 'FOB', 'CFR' => 'CFR', 'CIF' => 'CIF',
     ];
+    // Values are the same codes Maya's Product Identification stores (packaging_type).
+    public const PACKAGE_TYPES = [
+        'karton' => 'Carton', 'palet' => 'Pallet', 'peti' => 'Crate', 'karung' => 'Sack / Bag', 'lainnya' => 'Other',
+    ];
+    public const FREIGHT_TERMS = ['PREPAID' => 'Freight Prepaid', 'COLLECT' => 'Freight Collect'];
     public const PAYMENT_METHODS = [
         'TT' => 'Telegraphic Transfer (T/T)', 'LC' => 'Letter of Credit (L/C)',
         'DP' => 'Documents against Payment (D/P)', 'OPEN_ACCOUNT' => 'Open Account', 'OTHER' => 'Other',
@@ -35,19 +42,39 @@ class DocumentDefinitions
                 'description' => 'Trade document with seller, buyer, goods, prices and trade terms.',
                 'available' => true,
                 'template' => 'commercial_invoice.docx',
+                'number_field' => 'invoice_number',
+                'date_field' => 'invoice_date',
+                'paper' => 'documents.partials.invoice-paper',
+                'row_key' => 'item_no',
+                'prefix' => 'INV',
             ],
-            'packing_list' => [
-                'label' => 'Packing List', 'description' => 'Goods and packaging details.',
-                'available' => false, 'template' => null,
+            self::PACKING_LIST => [
+                'label' => 'Packing List',
+                'description' => 'Goods, packages, weights and dimensions of the shipment.',
+                'available' => true,
+                'template' => 'packing_list.docx',
+                'number_field' => 'packing_list_number',
+                'date_field' => 'packing_list_date',
+                'paper' => 'documents.partials.packing-list-paper',
+                'row_key' => 'item_no',
+                'prefix' => 'PL',
             ],
-            'shipping_instruction' => [
-                'label' => 'Shipping Instruction', 'description' => 'Shipping instructions for the carrier or forwarder.',
-                'available' => false, 'template' => null,
+            self::SHIPPING_INSTRUCTION => [
+                'label' => 'Shipping Instruction',
+                'description' => 'Instructions for the carrier or freight forwarder.',
+                'available' => true,
+                'template' => 'shipping_instruction.docx',
+                'number_field' => 'si_number',
+                'date_field' => 'si_date',
+                'paper' => 'documents.partials.shipping-instruction-paper',
+                'row_key' => null,
+                'prefix' => 'SI',
             ],
             'peb_draft' => [
                 'label' => 'PEB Draft (Pemberitahuan Ekspor Barang)',
                 'description' => 'Data preparation draft only. Not an official customs document.',
-                'available' => false, 'template' => null,
+                'available' => false,
+                'template' => null,
             ],
         ];
     }
@@ -69,6 +96,8 @@ class DocumentDefinitions
     {
         return match ($type) {
             self::COMMERCIAL_INVOICE => self::invoiceSections(),
+            self::PACKING_LIST => self::packingListSections(),
+            self::SHIPPING_INSTRUCTION => self::shippingInstructionSections(),
             default => [],
         };
     }
@@ -97,7 +126,8 @@ class DocumentDefinitions
         foreach (self::fields($type) as $key => $field) {
             $extra = $field['rules'] ?? [];
             if ($draft) {
-                $extra = array_values(array_filter($extra, fn (string $r) => ! str_starts_with($r, 'required')));
+                $extra = array_values(array_filter($extra, fn (string $r) => ! str_starts_with($r, 'required')
+                    && ! preg_match('/^(gte|gt|lte|lt|same|different):[a-z_]/i', $r)));
                 $rule = array_merge(['nullable'], $extra);
             } else {
                 $rule = array_merge([$field['required'] ? 'required' : 'nullable'], $extra);
@@ -112,8 +142,33 @@ class DocumentDefinitions
     }
 
     /**
-     * How complete is a document? Counts every required field, plus "NIB or NPWP"
-     * (at least one is needed) and the consignee address when a consignee is named.
+     * Cross-field completion rules, shared by the server (completion()) and the editor JavaScript.
+     *  either: at least one of the fields is needed            [[key, key, label], ...]
+     *  pairs : when the first field is filled the second is needed [[trigger, dependent, label], ...]
+     *
+     * @return array{either: array<int,array<int,string>>, pairs: array<int,array<int,string>>}
+     */
+    public static function completionRules(string $type): array
+    {
+        return match ($type) {
+            self::COMMERCIAL_INVOICE => [
+                'either' => [['exporter_nib', 'exporter_npwp', 'NIB or NPWP']],
+                'pairs' => [['consignee_name', 'consignee_address', 'Consignee Address']],
+            ],
+            self::PACKING_LIST => [
+                'either' => [],
+                'pairs' => [['consignee_name', 'consignee_address', 'Consignee Address']],
+            ],
+            self::SHIPPING_INSTRUCTION => [
+                'either' => [],
+                'pairs' => [['notify_name', 'notify_address', 'Notify Party Address']],
+            ],
+            default => ['either' => [], 'pairs' => []],
+        };
+    }
+
+    /**
+     * How complete is a document? Counts every required field plus the cross-field rules above.
      *
      * @return array{total:int, done:int, percent:int, missing:array<int,string>, complete:bool}
      */
@@ -136,20 +191,24 @@ class DocumentDefinitions
             }
         }
 
-        if ($type === self::COMMERCIAL_INVOICE) {
+        $rules = self::completionRules($type);
+
+        foreach ($rules['either'] as [$a, $b, $label]) {
             $total++;
-            if ($filled($data['exporter_nib'] ?? null) || $filled($data['exporter_npwp'] ?? null)) {
+            if ($filled($data[$a] ?? null) || $filled($data[$b] ?? null)) {
                 $done++;
             } else {
-                $missing[] = 'NIB or NPWP';
+                $missing[] = $label;
             }
+        }
 
-            if ($filled($data['consignee_name'] ?? null)) {
+        foreach ($rules['pairs'] as [$trigger, $dependent, $label]) {
+            if ($filled($data[$trigger] ?? null)) {
                 $total++;
-                if ($filled($data['consignee_address'] ?? null)) {
+                if ($filled($data[$dependent] ?? null)) {
                     $done++;
                 } else {
-                    $missing[] = 'Consignee Address';
+                    $missing[] = $label;
                 }
             }
         }
@@ -170,6 +229,8 @@ class DocumentDefinitions
             'exporter_npwp.required_without' => 'Provide at least one of NIB or NPWP.',
             'consignee_address.required_with' => 'Consignee address is required when a consignee name is given.',
             'hs_code.regex' => 'HS Code must be exactly 8 digits (e.g. 85167910).',
+            'gross_weight_kg.gte' => 'Gross weight must not be less than net weight.',
+            'notify_address.required_with' => 'Notify party address is required when a notify party name is given.',
         ];
     }
 
@@ -237,6 +298,100 @@ class DocumentDefinitions
                     'insurance' => ['label' => 'Insurance', 'input' => 'number', 'required' => false, 'rules' => ['numeric', 'min:0', 'max:1000000000000']],
                 ],
             ],
+        ];
+    }
+
+    /** Tiny helper so the field lists below stay readable. */
+    private static function field(string $label, string $input = 'text', bool $required = false, array $rules = [], array $extra = []): array
+    {
+        return array_merge(['label' => $label, 'input' => $input, 'required' => $required, 'rules' => $rules], $extra);
+    }
+
+    private static function packingListSections(): array
+    {
+        $f = fn (...$a) => self::field(...$a);
+
+        return [
+            ['title' => 'A. Document Information', 'fields' => [
+                'packing_list_number' => $f('Packing List Number', 'text', true, ['string', 'max:50']),
+                'packing_list_date' => $f('Packing List Date', 'date', true, ['date']),
+                'reference_invoice_number' => $f('Reference Invoice Number', 'text', false, ['string', 'max:100']),
+            ]],
+            ['title' => 'B. Exporter', 'fields' => [
+                'exporter_name' => $f('Business Name', 'text', true, ['string', 'max:255']),
+                'exporter_address' => $f('Business Address', 'textarea', true, ['string', 'max:1000'], ['full' => true]),
+                'exporter_email' => $f('Email', 'email', false, ['email', 'max:255']),
+                'exporter_phone' => $f('Phone', 'text', false, ['string', 'max:50']),
+            ]],
+            ['title' => 'C. Buyer and Consignee', 'fields' => [
+                'buyer_name' => $f('Buyer / Importer Name', 'text', true, ['string', 'max:255']),
+                'buyer_address' => $f('Buyer Address', 'textarea', true, ['string', 'max:1000'], ['full' => true]),
+                'consignee_name' => $f('Consignee Name (if different from buyer)', 'text', false, ['string', 'max:255']),
+                'consignee_address' => $f('Consignee Address', 'textarea', false, ['required_with:consignee_name', 'string', 'max:1000'], ['full' => true]),
+            ]],
+            ['title' => 'D. Goods', 'fields' => [
+                'product_name' => $f('Product Name', 'text', true, ['string', 'max:255']),
+                'product_description' => $f('Product Description', 'textarea', true, ['string', 'max:3000'], ['full' => true]),
+                'hs_code' => $f('HS Code (8 digits)', 'text', false, ['regex:/^[0-9]{8}$/']),
+                'quantity' => $f('Quantity', 'number', true, ['numeric', 'gt:0', 'max:1000000000']),
+                'unit' => $f('Unit', 'select', true, [], ['options' => self::UNITS]),
+            ]],
+            ['title' => 'E. Packaging, Weights and Dimensions', 'fields' => [
+                'number_of_packages' => $f('Number of Packages', 'number', true, ['integer', 'min:1', 'max:1000000']),
+                'package_type' => $f('Package Type', 'select', true, [], ['options' => self::PACKAGE_TYPES]),
+                'net_weight_kg' => $f('Net Weight (kg)', 'number', true, ['numeric', 'gt:0', 'max:999999999']),
+                'gross_weight_kg' => $f('Gross Weight (kg)', 'number', true, ['numeric', 'gte:net_weight_kg', 'max:999999999']),
+                'length_cm' => $f('Package Length (cm)', 'number', false, ['numeric', 'gt:0', 'max:999999']),
+                'width_cm' => $f('Package Width (cm)', 'number', false, ['numeric', 'gt:0', 'max:999999']),
+                'height_cm' => $f('Package Height (cm)', 'number', false, ['numeric', 'gt:0', 'max:999999']),
+                'marks_and_numbers' => $f('Marks and Numbers', 'textarea', false, ['string', 'max:500'], ['full' => true]),
+            ]],
+        ];
+    }
+
+    private static function shippingInstructionSections(): array
+    {
+        $f = fn (...$a) => self::field(...$a);
+
+        return [
+            ['title' => 'A. Document Information', 'fields' => [
+                'si_number' => $f('Shipping Instruction Number', 'text', true, ['string', 'max:50']),
+                'si_date' => $f('Date', 'date', true, ['date']),
+                'booking_number' => $f('Booking Number', 'text', false, ['string', 'max:100']),
+                'shipping_date' => $f('Shipping Date', 'date', false, ['date']),
+            ]],
+            ['title' => 'B. Shipper', 'fields' => [
+                'shipper_name' => $f('Shipper Name', 'text', true, ['string', 'max:255']),
+                'shipper_address' => $f('Shipper Address', 'textarea', true, ['string', 'max:1000'], ['full' => true]),
+                'shipper_contact' => $f('Shipper Contact (email / phone)', 'text', false, ['string', 'max:255']),
+            ]],
+            ['title' => 'C. Consignee and Notify Party', 'fields' => [
+                'consignee_name' => $f('Consignee Name', 'text', true, ['string', 'max:255']),
+                'consignee_address' => $f('Consignee Address', 'textarea', true, ['string', 'max:1000'], ['full' => true]),
+                'notify_name' => $f('Notify Party Name', 'text', false, ['string', 'max:255']),
+                'notify_address' => $f('Notify Party Address', 'textarea', false, ['required_with:notify_name', 'string', 'max:1000'], ['full' => true]),
+            ]],
+            ['title' => 'D. Routing', 'fields' => [
+                'port_of_loading' => $f('Port of Loading', 'text', true, ['string', 'max:255']),
+                'port_of_destination' => $f('Port of Destination', 'text', true, ['string', 'max:255']),
+                'place_of_receipt' => $f('Place of Receipt', 'text', false, ['string', 'max:255']),
+                'place_of_delivery' => $f('Place of Delivery', 'text', false, ['string', 'max:255']),
+                'vessel_name' => $f('Vessel Name', 'text', false, ['string', 'max:255']),
+                'voyage_number' => $f('Voyage Number', 'text', false, ['string', 'max:100']),
+            ]],
+            ['title' => 'E. Cargo', 'fields' => [
+                'goods_description' => $f('Description of Goods', 'textarea', true, ['string', 'max:3000'], ['full' => true]),
+                'hs_code' => $f('HS Code (8 digits)', 'text', false, ['regex:/^[0-9]{8}$/']),
+                'number_of_packages' => $f('Number of Packages', 'number', true, ['integer', 'min:1', 'max:1000000']),
+                'package_type' => $f('Package Type', 'select', true, [], ['options' => self::PACKAGE_TYPES]),
+                'gross_weight_kg' => $f('Gross Weight (kg)', 'number', true, ['numeric', 'gt:0', 'max:999999999']),
+                'measurement_cbm' => $f('Measurement / Volume (m3)', 'number', false, ['numeric', 'gt:0', 'max:999999']),
+                'container_information' => $f('Container Information', 'textarea', false, ['string', 'max:1000'], ['full' => true]),
+            ]],
+            ['title' => 'F. Terms and Instructions', 'fields' => [
+                'freight_terms' => $f('Freight Terms', 'select', false, [], ['options' => self::FREIGHT_TERMS]),
+                'shipping_instructions' => $f('Shipping Instructions', 'textarea', false, ['string', 'max:2000'], ['full' => true]),
+            ]],
         ];
     }
 }

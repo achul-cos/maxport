@@ -10,6 +10,108 @@ use Illuminate\Support\Str;
  */
 class DocumentPrefiller
 {
+    /**
+     * Starting values for ANY document type. Fields without data stay empty (manual entry).
+     *
+     * @param  string|null  $referenceInvoice  number of the invoice already created for the same product (Packing List only)
+     * @return array<string, mixed>
+     */
+    public function forType(string $type, array $payload, ?string $referenceInvoice = null): array
+    {
+        return match ($type) {
+            DocumentDefinitions::COMMERCIAL_INVOICE => $this->commercialInvoice($payload),
+            DocumentDefinitions::PACKING_LIST => $this->packingList($payload, $referenceInvoice),
+            DocumentDefinitions::SHIPPING_INSTRUCTION => $this->shippingInstruction($payload),
+            default => [],
+        };
+    }
+
+    /** @return array<string, mixed> */
+    public function packingList(array $payload, ?string $referenceInvoice = null): array
+    {
+        $product = $payload['product'] ?? [];
+        $exporter = $payload['exporter'] ?? [];
+        $shipment = $payload['shipment_and_transaction'] ?? [];
+        $buyerKnown = ! ($shipment['buyer_unknown'] ?? false);
+
+        return [
+            'packing_list_number' => 'PL-'.now()->format('Ymd').'-'.Str::upper(Str::random(4)),
+            'packing_list_date' => now()->toDateString(),
+            'reference_invoice_number' => $referenceInvoice ?? '',
+
+            'exporter_name' => $exporter['business_name'] ?? '',
+            'exporter_address' => $exporter['business_address'] ?? '',
+            'exporter_email' => $exporter['contact_email'] ?? '',
+            'exporter_phone' => $exporter['contact_phone'] ?? '',
+
+            'buyer_name' => $buyerKnown ? ($shipment['buyer_name'] ?? '') : '',
+            'buyer_address' => $buyerKnown ? ($shipment['buyer_address'] ?? '') : '',
+            'consignee_name' => '',
+            'consignee_address' => '',
+
+            'product_name' => $product['name'] ?? '',
+            'product_description' => $product['description'] ?? '',
+            'hs_code' => $product['hs_code_8'] ?? ($product['hs_code_8_candidate'] ?? ''),
+            'quantity' => $shipment['quantity'] ?? '',
+            'unit' => $shipment['quantity_unit'] ?? '',
+
+            'number_of_packages' => '',
+            'package_type' => $shipment['packaging_type'] ?? '',
+            'net_weight_kg' => $shipment['net_weight_kg'] ?? '',
+            'gross_weight_kg' => $shipment['gross_weight_kg'] ?? '',
+            'length_cm' => $shipment['length_cm'] ?? '',
+            'width_cm' => $shipment['width_cm'] ?? '',
+            'height_cm' => $shipment['height_cm'] ?? '',
+            'marks_and_numbers' => '',
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function shippingInstruction(array $payload): array
+    {
+        $product = $payload['product'] ?? [];
+        $exporter = $payload['exporter'] ?? [];
+        $shipment = $payload['shipment_and_transaction'] ?? [];
+        $buyerKnown = ! ($shipment['buyer_unknown'] ?? false);
+
+        $contact = implode(' / ', array_filter([$exporter['contact_email'] ?? null, $exporter['contact_phone'] ?? null]));
+        $goods = trim(implode(' - ', array_filter([$product['name'] ?? null, $product['description'] ?? null])));
+
+        return [
+            'si_number' => 'SI-'.now()->format('Ymd').'-'.Str::upper(Str::random(4)),
+            'si_date' => now()->toDateString(),
+            'booking_number' => '',
+            'shipping_date' => '',
+
+            'shipper_name' => $exporter['business_name'] ?? '',
+            'shipper_address' => $exporter['business_address'] ?? '',
+            'shipper_contact' => $contact,
+
+            'consignee_name' => $buyerKnown ? ($shipment['buyer_name'] ?? '') : '',
+            'consignee_address' => $buyerKnown ? ($shipment['buyer_address'] ?? '') : '',
+            'notify_name' => '',
+            'notify_address' => '',
+
+            'port_of_loading' => '',
+            'port_of_destination' => '',
+            'place_of_receipt' => '',
+            'place_of_delivery' => '',
+            'vessel_name' => '',
+            'voyage_number' => '',
+
+            'goods_description' => $goods,
+            'hs_code' => $product['hs_code_8'] ?? ($product['hs_code_8_candidate'] ?? ''),
+            'number_of_packages' => '',
+            'package_type' => $shipment['packaging_type'] ?? '',
+            'gross_weight_kg' => $shipment['gross_weight_kg'] ?? '',
+            'measurement_cbm' => '',
+            'container_information' => '',
+
+            'freight_terms' => '',
+            'shipping_instructions' => '',
+        ];
+    }
+
     /** @return array<string, mixed> field key => starting value */
     public function commercialInvoice(array $payload): array
     {
@@ -70,7 +172,7 @@ class DocumentPrefiller
      */
     public function autofilledKeys(array $values): array
     {
-        $systemGenerated = ['invoice_number', 'invoice_date', 'country_of_origin'];
+        $systemGenerated = ['invoice_number', 'invoice_date', 'country_of_origin', 'packing_list_number', 'packing_list_date', 'si_number', 'si_date'];
 
         return array_values(array_filter(
             array_keys($values),

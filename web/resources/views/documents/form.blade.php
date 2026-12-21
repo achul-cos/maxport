@@ -5,13 +5,13 @@
 @section('step', '2')
 
 @section('content')
-<form method="post" action="{{ $action }}" id="doc-form" novalidate>
+<form method="post" action="{{ $action }}" id="doc-form" data-type="{{ $type }}" novalidate>
     @csrf
     @if($method !== 'POST') @method($method) @endif
 
     <div class="doc-grid">
-        <div class="card m-0">
-            <h2>Commercial Invoice - {{ $productName }}</h2>
+        <div class="card" style="margin:0">
+            <h2>{{ $definition['label'] }} - {{ $productName }}</h2>
 
             @if($hsUnverified)
                 <div class="warning">
@@ -54,14 +54,18 @@
                                     @endforeach
                                 </select>
                             @else
+                                {{-- Number fields are text so "12,5" or "1.000.000" can be typed; the server reads them safely --}}
                                 <input
                                     id="{{ $key }}"
                                     name="{{ $key }}"
-                                    type="{{ $field['input'] }}"
+                                    type="{{ $field['input'] === 'number' ? 'text' : $field['input'] }}"
                                     value="{{ $value }}"
                                     data-required="{{ $field['required'] ? 1 : 0 }}"
-                                    @if($field['input'] === 'number') step="any" min="0" @endif
+                                    @if($field['input'] === 'number') inputmode="decimal" autocomplete="off" @endif
                                 >
+                                @if($field['input'] === 'number')
+                                    <small class="small-meta">Digits only, e.g. 1000 or 12.5 (no thousand separators).</small>
+                                @endif
                             @endif
 
                             @error($key)
@@ -78,7 +82,7 @@
             </div>
         </div>
 
-        <aside class="card doc-aside m-0">
+        <aside class="card doc-aside" style="margin:0">
             <h2>Completion &amp; data status</h2>
 
             <div class="progress-row">
@@ -116,6 +120,7 @@
 <script>
 (() => {
     const form = document.getElementById('doc-form');
+    const rules = @json($completionRules);
     const bar = document.getElementById('completion-bar');
     const text = document.getElementById('completion-text');
     const list = document.getElementById('missing-list');
@@ -126,23 +131,28 @@
     function refresh() {
         const required = Array.from(form.querySelectorAll('[data-required="1"]'));
         const missing = [];
-        let total = required.length + 1, done = 0; // +1 for "NIB or NPWP"
+        let total = required.length, done = 0;
 
         required.forEach(el => {
             if (el.value.trim() !== '') done++;
             else missing.push(form.querySelector('label[for="' + el.id + '"]').childNodes[0].textContent.trim());
         });
 
-        if (val('exporter_nib') !== '' || val('exporter_npwp') !== '') done++;
-        else missing.push('NIB or NPWP');
-
-        if (val('consignee_name') !== '') {
+        // at least one of two fields (e.g. NIB or NPWP)
+        rules.either.forEach(([a, b, label]) => {
             total++;
-            if (val('consignee_address') !== '') done++;
-            else missing.push('Consignee Address');
-        }
+            if (val(a) !== '' || val(b) !== '') done++; else missing.push(label);
+        });
 
-        bar.style.width = Math.round(done / total * 100) + '%';
+        // when the first field is filled, the second is needed (e.g. consignee name -> address)
+        rules.pairs.forEach(([trigger, dependent, label]) => {
+            if (val(trigger) !== '') {
+                total++;
+                if (val(dependent) !== '') done++; else missing.push(label);
+            }
+        });
+
+        bar.style.width = (total > 0 ? Math.round(done / total * 100) : 0) + '%';
         text.textContent = done + ' / ' + total + ' required';
         list.innerHTML = '';
         missing.forEach(m => { const li = document.createElement('li'); li.textContent = m; list.appendChild(li); });
