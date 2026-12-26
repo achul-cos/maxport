@@ -15,6 +15,7 @@ x-laravel: &laravel
     AWS_ENDPOINT: http://rustfs:9000
     AWS_USE_PATH_STYLE_ENDPOINT: "true"
     DOCUMENTS_DISK: s3
+    AI_API_URL: http://ai:8000
   volumes:
     - storage_app:/app/storage/app
   networks:
@@ -135,6 +136,8 @@ services:
   ai:
     build: ./ai
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:8001:8000"
     networks:
       - maxport
     healthcheck:

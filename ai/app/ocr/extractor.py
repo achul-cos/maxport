@@ -8,6 +8,9 @@ from preprocessed document images.
 from __future__ import annotations
 
 import logging
+import os
+import shutil
+from pathlib import Path
 from typing import Optional, Union
 
 import numpy as np
@@ -50,8 +53,43 @@ class TextExtractor:
         self.psm = psm
         self.oem = oem
 
-        if tesseract_cmd:
-            pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
+        configured_cmd = tesseract_cmd or os.getenv("TESSERACT_CMD")
+        if configured_cmd:
+            pytesseract.pytesseract.tesseract_cmd = configured_cmd
+        else:
+            resolved_cmd = self._resolve_tesseract_cmd()
+            if resolved_cmd:
+                pytesseract.pytesseract.tesseract_cmd = resolved_cmd
+
+    @staticmethod
+    def _resolve_tesseract_cmd() -> Optional[str]:
+        """Resolve Tesseract on PATH or in standard Windows locations."""
+        executable = shutil.which("tesseract")
+        if executable:
+            return executable
+
+        for candidate in (
+            r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+            r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+            os.path.expandvars(r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe"),
+        ):
+            if candidate and Path(candidate).is_file():
+                return candidate
+
+        return None
+
+    @staticmethod
+    def configure_tesseract(tesseract_cmd: Optional[str] = None) -> Optional[str]:
+        """Configure and return the resolved Tesseract executable path."""
+        configured_cmd = tesseract_cmd or os.getenv("TESSERACT_CMD")
+        if configured_cmd:
+            pytesseract.pytesseract.tesseract_cmd = configured_cmd
+            return configured_cmd
+
+        resolved_cmd = TextExtractor._resolve_tesseract_cmd()
+        if resolved_cmd:
+            pytesseract.pytesseract.tesseract_cmd = resolved_cmd
+        return resolved_cmd
 
     @staticmethod
     def _normalize_lang(lang: str) -> str:

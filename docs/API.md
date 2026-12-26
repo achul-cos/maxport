@@ -49,9 +49,9 @@ Service `ai` tersedia di `http://ai:8000` pada network Docker `maxport`.
 | `GET /ocr/health` | Memastikan Tesseract serta data bahasa tersedia. |
 | `POST /ocr/classify` | Mengembalikan jenis dokumen dan skor pengenalannya. |
 | `POST /ocr/extract` | Mengembalikan teks, kolom terstruktur, dan temuan validasi dasar. |
-| `POST /ocr/extract/batch` | Menjalankan ekstraksi untuk hingga 10 gambar. |
+| `POST /ocr/extract/batch` | Menjalankan ekstraksi untuk hingga 10 gambar, PDF, atau DOCX. |
 
-Kirim `multipart/form-data` dengan field `file` untuk satu gambar atau `files` untuk beberapa gambar. Format yang didukung adalah JPEG, PNG, dan WebP, dengan batas 20 MiB dan 24 megapiksel per gambar. Query `lang` opsional menerima `eng`, `ind`, atau `eng+ind` (default). Pada endpoint ekstraksi, query `document_type` opsional dapat memilih `commercial_invoice`, `packing_list`, `bill_of_lading`, atau `certificate_of_origin`.
+Kirim `multipart/form-data` dengan field `file` untuk satu dokumen atau `files` untuk beberapa dokumen. Format yang didukung adalah PDF, DOCX, JPEG, PNG, dan WebP, dengan batas 20 MiB, 24 megapiksel per halaman/gambar, serta maksimal 30 halaman untuk PDF. PDF dipisahkan menjadi gambar halaman lalu diproses oleh pipeline OCR. DOCX dibaca langsung dari paragraf dan tabel sehingga tidak melalui OCR atau konversi gambar. Format `.doc` lama tidak didukung. Query `lang` opsional menerima `eng`, `ind`, atau `eng+ind` (default). Pada endpoint ekstraksi, query `document_type` opsional dapat memilih `commercial_invoice`, `packing_list`, `bill_of_lading`, atau `certificate_of_origin`.
 
 ### Contoh gambar uji
 
@@ -74,6 +74,8 @@ Jika FastAPI dijalankan langsung di port 8000, kirim contoh dari root proyek.
 ```sh
 curl -F "file=@ai/sample-data/sample.webp" http://127.0.0.1:8000/ocr/extract
 ```
+
+Saat Laravel dijalankan langsung di host dan FastAPI dijalankan lewat Docker Compose, publish port AI sebagai `127.0.0.1:8001:8000` dan set `AI_API_URL=http://127.0.0.1:8001` pada `web/.env`. Saat Laravel dijalankan sebagai service Docker Compose, gunakan `AI_API_URL=http://ai:8000`. Laravel secara otomatis mencoba kedua alamat sebagai fallback.
 
 ## Integrasi Laravel ke FastAPI yang direncanakan
 
