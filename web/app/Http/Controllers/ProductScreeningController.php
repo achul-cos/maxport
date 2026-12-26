@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
 use App\Services\Compliance\UsbCHsDataset;
 use App\Models\ProductExportCase;
 use App\Services\Products\AvailableProductCatalog;
 use App\Services\Products\ProductTechnicalEligibility;
 use App\Services\Products\UsbCBackendIntegration;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
-use Illuminate\View\View;
 
 class ProductScreeningController extends Controller
 {
@@ -788,6 +792,69 @@ class ProductScreeningController extends Controller
                     'description' => 'Check declared rules and prepare findings.',
                 ],
             ],
+        ]);
+    }
+
+    public function screeningUpload(): View
+    {
+        return view('screenings.upload');
+    }
+
+    public function startScreening(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'files' => ['required', 'array', 'min:1', 'max:10'],
+            'files.*' => ['required', 'file', 'mimes:pdf,docx,jpg,jpeg,png,webp', 'max:20480'],
+        ]);
+
+        $configuredUrl = rtrim((string) config('services.ai.url', 'http://ai:8000'), '/');
+        $candidateUrls = array_values(array_unique([
+            $configuredUrl,
+            'http://127.0.0.1:8001',
+        ]));
+
+        $response = null;
+        foreach ($candidateUrls as $baseUrl) {
+            try {
+                $ocrRequest = Http::timeout(300)
+                    ->acceptJson()
+                    ->asMultipart();
+
+                foreach ($validated['files'] as $file) {
+                    $ocrRequest->attach(
+                        'files',
+                        (string) file_get_contents($file->getRealPath()),
+                        $file->getClientOriginalName(),
+                    );
+                }
+
+                $response = $ocrRequest->post(
+                    $baseUrl.'/ocr/extract/batch',
+                    [],
+                );
+                break;
+            } catch (ConnectionException $exception) {
+                continue;
+            }
+        }
+
+        if (! $response) {
+            return response()->json([
+                'message' => 'OCR service is unavailable.',
+                'details' => 'Start the FastAPI OCR service locally with: cd ai && python -m uvicorn app.main:app --host 127.0.0.1 --port 8001. Docker is not required.',
+            ], 503);
+        }
+
+        if (! $response->successful()) {
+            return response()->json([
+                'message' => 'Document OCR could not process the uploaded files.',
+                'details' => $response->json('detail') ?? $response->body(),
+            ], $response->status());
+        }
+
+        return response()->json([
+            'message' => 'Document screening OCR completed.',
+            'results' => $response->json(),
         ]);
     }
 

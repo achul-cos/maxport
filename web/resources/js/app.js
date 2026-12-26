@@ -1,5 +1,3 @@
-
-
 import Alpine from 'alpinejs';
 
 window.Alpine = Alpine;
@@ -7,7 +5,10 @@ window.Alpine = Alpine;
 Alpine.data('documentUpload', () => ({
     dragging: false,
     error: '',
+    submitting: false,
+    statusMessage: '',
     files: [],
+    browserFiles: [],
     checklist: [
         { name: 'Commercial Invoice', status: 'Missing' },
         { name: 'Packing List', status: 'Missing' },
@@ -23,13 +24,13 @@ Alpine.data('documentUpload', () => ({
 
     handleFiles(fileList) {
         this.error = '';
-        const allowed = ['pdf', 'jpg', 'jpeg', 'png'];
+        const allowed = ['pdf', 'docx', 'jpg', 'jpeg', 'png', 'webp'];
 
         Array.from(fileList).forEach((file) => {
             const extension = file.name.split('.').pop()?.toLowerCase();
 
             if (!allowed.includes(extension)) {
-                this.error = 'Only PDF, JPG, JPEG, and PNG files are supported.';
+                this.error = 'Only PDF, DOCX, JPG, JPEG, PNG, and WebP files are supported.';
                 return;
             }
 
@@ -56,6 +57,10 @@ Alpine.data('documentUpload', () => ({
 
             const matching = this.checklist.find((item) => item.name === documentType);
             if (matching) matching.status = 'Uploaded';
+            this.browserFiles = this.browserFiles.filter((item) =>
+                item.name !== file.name || item.size !== file.size
+            );
+            this.browserFiles.push(file);
         });
     },
 
@@ -69,10 +74,40 @@ Alpine.data('documentUpload', () => ({
         this.error = '';
     },
 
-    startScreening() {
-        if (this.files.length === 0) return;
+    async startScreening() {
+        if (this.files.length === 0 || this.submitting) return;
 
-        window.alert('Document screening is ready to start.');
+        this.submitting = true;
+        this.error = '';
+        this.statusMessage = 'Processing uploaded documents...';
+
+        const formData = new FormData();
+        this.browserFiles.forEach((file) => {
+            formData.append('files[]', file);
+        });
+
+        try {
+            const response = await fetch('/screenings/upload', {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+                },
+                body: formData,
+            });
+            const payload = await response.json();
+
+            if (!response.ok) {
+                throw new Error(payload.details?.detail ?? payload.details ?? payload.message ?? 'Screening could not start.');
+            }
+
+            this.statusMessage = `${payload.message} ${payload.results.length} document(s) processed.`;
+        } catch (exception) {
+            this.error = exception.message;
+            this.statusMessage = '';
+        } finally {
+            this.submitting = false;
+        }
     },
 }));
 

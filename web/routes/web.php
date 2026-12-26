@@ -23,6 +23,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/products/{caseId}/result', [ProductScreeningController::class, 'result'])->name('products.result');
 
     Route::get('/screenings', [ProductScreeningController::class, 'screenings'])->name('screenings.index');
+    Route::get('/screenings/upload', [ProductScreeningController::class, 'screeningUpload'])->name('screenings.upload');
+    Route::post('/screenings/upload', [ProductScreeningController::class, 'startScreening'])->name('screenings.upload.start');
 
     Route::get('/history', [ProductScreeningController::class, 'history'])->name('history.index');
 
