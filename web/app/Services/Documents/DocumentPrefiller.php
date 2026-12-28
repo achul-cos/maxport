@@ -14,16 +14,92 @@ class DocumentPrefiller
      * Starting values for ANY document type. Fields without data stay empty (manual entry).
      *
      * @param  string|null  $referenceInvoice  number of the invoice already created for the same product (Packing List only)
+     * @param  array<string, array{number: ?string, date: ?string}>  $supporting  latest invoice / packing list of the same product (PEB Draft only)
      * @return array<string, mixed>
      */
-    public function forType(string $type, array $payload, ?string $referenceInvoice = null): array
+    public function forType(string $type, array $payload, ?string $referenceInvoice = null, array $supporting = []): array
     {
         return match ($type) {
             DocumentDefinitions::COMMERCIAL_INVOICE => $this->commercialInvoice($payload),
             DocumentDefinitions::PACKING_LIST => $this->packingList($payload, $referenceInvoice),
             DocumentDefinitions::SHIPPING_INSTRUCTION => $this->shippingInstruction($payload),
+            DocumentDefinitions::PEB_DRAFT => $this->pebDraft($payload, $supporting),
             default => [],
         };
+    }
+
+    /**
+     * PEB Draft starting values. Only data that really exists is filled in; everything that
+     * Product Identification does not record stays empty for manual entry (never invented).
+     *
+     * @param  array<string, array{number: ?string, date: ?string}>  $supporting
+     * @return array<string, mixed>
+     */
+    public function pebDraft(array $payload, array $supporting = []): array
+    {
+        $product = $payload['product'] ?? [];
+        $exporter = $payload['exporter'] ?? [];
+        $shipment = $payload['shipment_and_transaction'] ?? [];
+
+        $identityType = $exporter['identity_type'] ?? null;
+        $identityNumber = $exporter['identity_number'] ?? null;
+        $buyerKnown = ! ($shipment['buyer_unknown'] ?? false);
+        $invoice = $supporting[DocumentDefinitions::COMMERCIAL_INVOICE] ?? [];
+        $packingList = $supporting[DocumentDefinitions::PACKING_LIST] ?? [];
+
+        return [
+            'peb_reference_number' => 'PEBD-'.now()->format('Ymd').'-'.Str::upper(Str::random(4)),
+            'peb_prepared_date' => now()->toDateString(),
+            'customs_office' => '',
+
+            'exporter_name' => $exporter['business_name'] ?? '',
+            'exporter_address' => $exporter['business_address'] ?? '',
+            'exporter_nib' => $identityType === 'NIB' ? $identityNumber : '',
+            'exporter_npwp' => $identityType === 'NPWP' ? $identityNumber : '',
+
+            'buyer_name' => $buyerKnown ? ($shipment['buyer_name'] ?? '') : '',
+            'buyer_address' => $buyerKnown ? ($shipment['buyer_address'] ?? '') : '',
+            'destination_country' => '',
+
+            'product_name' => $product['name'] ?? '',
+            'goods_description' => $product['description'] ?? '',
+            // Verified code if available, otherwise the (unverified) candidate.
+            'hs_code' => $product['hs_code_8'] ?? ($product['hs_code_8_candidate'] ?? ''),
+            // Not recorded by Product Identification / ExportDocumentPayload. The exporter's country
+            // is NOT assumed to be the origin of the goods, so the user must enter it (manual entry).
+            'country_of_origin' => '',
+            'origin_region' => '',
+            'quantity' => $shipment['quantity'] ?? '',
+            'unit' => $shipment['quantity_unit'] ?? '',
+            'net_weight_kg' => $shipment['net_weight_kg'] ?? '',
+            'gross_weight_kg' => $shipment['gross_weight_kg'] ?? '',
+            'number_of_packages' => '',
+            'package_type' => $shipment['packaging_type'] ?? '',
+
+            'currency' => $shipment['currency'] ?? '',
+            'unit_price' => $shipment['unit_price'] ?? '',
+            'fob_value' => '',
+
+            'port_of_loading' => '',
+            'port_of_destination' => '',
+            'export_date' => '',
+            'transport_mode' => '',
+            'vessel_name' => '',
+            'voyage_number' => '',
+            'container_numbers' => '',
+
+            'incoterms' => $shipment['incoterm'] ?? '',
+            'payment_method' => $shipment['payment_method'] ?? '',
+
+            'invoice_number' => $invoice['number'] ?? '',
+            'invoice_date' => $invoice['date'] ?? '',
+            'packing_list_number' => $packingList['number'] ?? '',
+            'packing_list_date' => $packingList['date'] ?? '',
+
+            'export_permits' => '',
+            'foreign_exchange_bank' => '',
+            'additional_notes' => '',
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -172,7 +248,11 @@ class DocumentPrefiller
      */
     public function autofilledKeys(array $values): array
     {
-        $systemGenerated = ['invoice_number', 'invoice_date', 'country_of_origin', 'packing_list_number', 'packing_list_date', 'si_number', 'si_date'];
+        // Generated by the system or copied from other MAXPORT documents, so NOT "from the product identification".
+        $systemGenerated = [
+            'invoice_number', 'invoice_date', 'country_of_origin', 'packing_list_number', 'packing_list_date', 'si_number', 'si_date',
+            'peb_reference_number', 'peb_prepared_date',
+        ];
 
         return array_values(array_filter(
             array_keys($values),

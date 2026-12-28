@@ -34,14 +34,14 @@ class DocumentPackingListTest extends DocumentTestCase
         return ExportDocument::where('document_type', 'packing_list')->firstOrFail();
     }
 
-    public function test_document_center_offers_packing_list_and_keeps_peb_coming_soon(): void
+    public function test_document_center_offers_packing_list_and_peb_draft(): void
     {
         $case = $this->makeCase();
 
         $this->actingAs($this->user)->get(route('documents.types', $case->id))
             ->assertOk()
             ->assertSee(route('documents.create', [$case->id, 'packing_list']), false)
-            ->assertSee('Coming soon');
+            ->assertSee(route('documents.create', [$case->id, 'peb_draft']), false);
     }
 
     public function test_form_is_prefilled_with_weights_packaging_and_marks_them_auto_filled(): void

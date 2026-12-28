@@ -55,7 +55,10 @@
 </div>
 
 <div class="card">
-    <h2>Document history</h2>
+    <div class="summary-head" style="align-items:center">
+        <h2 style="margin:0">Recent documents</h2>
+        <a class="btn btn-secondary" href="{{ route('documents.history') }}">Open Document History{{ $totalDocuments > 0 ? ' ('.$totalDocuments.')' : '' }}</a>
+    </div>
 
     @if($documents->isEmpty())
         <p class="sub">No documents created yet.</p>
@@ -68,33 +71,30 @@
                         <th>Type</th>
                         <th>Product</th>
                         <th>Status</th>
+                        <th>File</th>
                         <th>Updated</th>
                         <th></th>
                     </tr>
                 </thead>
                 <tbody>
                 @foreach($documents as $doc)
+                    @php $state = $rowStates[$doc->id]; @endphp
                     <tr>
                         <td>{{ $doc->document_number ?: '(no number yet)' }}</td>
                         <td>{{ $types[$doc->document_type]['label'] ?? $doc->document_type }}</td>
                         <td>{{ $doc->exportCase->product_name ?? '-' }}</td>
-                        <td>
-                            <span class="chip {{ $doc->status === 'generated' ? 'chip-ok' : ($doc->status === 'failed' ? 'chip-warn' : 'chip-info') }}">{{ ucfirst($doc->status) }}</span>
-                        </td>
+                        <td>@include('documents.partials.status-chip', ['doc' => $doc])</td>
+                        <td>@include('documents.partials.file-state', ['doc' => $doc, 'state' => $state])</td>
                         <td>{{ $doc->updated_at->format('d M Y H:i') }}</td>
-                        <td>
-                            <a href="{{ route('documents.show', $doc->id) }}">Preview</a>
-                            @if($doc->status === 'generated')
-                                &middot; <a href="{{ route('documents.download', $doc->id) }}">Download DOCX</a>
-                            @else
-                                &middot; <a href="{{ route('documents.edit', $doc->id) }}">Continue editing</a>
-                            @endif
-                        </td>
+                        <td>@include('documents.partials.document-actions', ['doc' => $doc, 'state' => $state])</td>
                     </tr>
                 @endforeach
                 </tbody>
             </table>
         </div>
+        @if($totalDocuments > $documents->count())
+            <p class="small-meta" style="margin-top:10px">Showing the {{ $documents->count() }} most recent of {{ $totalDocuments }} documents. Open Document History to search and filter all of them.</p>
+        @endif
     @endif
 </div>
 @endsection

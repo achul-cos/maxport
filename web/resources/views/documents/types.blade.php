@@ -11,6 +11,9 @@
     $shipment = $payload['shipment_and_transaction'] ?? [];
     $hs = $product['hs_code_8'] ?? ($product['hs_code_8_candidate'] ?? null);
     $buyer = empty($shipment['buyer_unknown']) ? ($shipment['buyer_name'] ?? null) : null;
+    // Product Identification (ExportDocumentPayload) does not record a destination country today.
+    // Show it only if the payload provides one; never assume a country.
+    $destination = is_string($shipment['destination_country'] ?? null) ? trim($shipment['destination_country']) : '';
 @endphp
 
 <div class="card">
@@ -34,7 +37,7 @@
             <div class="k">Buyer</div>
             <p>{{ $buyer ?: 'Not available (enter it in the document)' }}</p>
             <div class="k">Destination</div>
-            <p>Singapore</p>
+            <p>{{ $destination !== '' ? $destination : 'Not specified (enter the destination country in the PEB Draft)' }}</p>
         </div>
     </div>
 </div>
@@ -52,8 +55,24 @@
     <div class="stat-card"><div class="stat-label">Supported documents</div><div class="stat-value">{{ $stats['supported'] }}</div></div>
     <div class="stat-card"><div class="stat-label">Available now</div><div class="stat-value">{{ $stats['available'] }}</div></div>
     <div class="stat-card"><div class="stat-label">Drafts</div><div class="stat-value">{{ $stats['drafts'] }}</div></div>
-    <div class="stat-card"><div class="stat-label">Generated</div><div class="stat-value">{{ $stats['generated'] }}</div></div>
+    <div class="stat-card"><div class="stat-label">Document types generated (DOCX available)</div><div class="stat-value">{{ $stats['generated'] }} of {{ $stats['available'] }}</div></div>
 </div>
+
+@if($stats['generated_missing'] > 0 || $stats['generated_unchecked'] > 0 || $stats['failed'] > 0)
+    <div class="warning" role="status">
+        <strong>Needs attention:</strong>
+        @if($stats['generated_missing'] > 0)
+            {{ $stats['generated_missing'] }} generated document{{ $stats['generated_missing'] === 1 ? '' : 's' }} with the DOCX file missing.
+        @endif
+        @if($stats['generated_unchecked'] > 0)
+            {{ $stats['generated_unchecked'] }} generated document{{ $stats['generated_unchecked'] === 1 ? '' : 's' }} whose file cannot be checked right now (storage not responding; the file may still exist).
+        @endif
+        @if($stats['failed'] > 0)
+            {{ $stats['failed'] }} document{{ $stats['failed'] === 1 ? '' : 's' }} where generation failed.
+        @endif
+        These documents have no downloadable DOCX. A document type only counts as generated when at least one of its documents has an available DOCX.
+    </div>
+@endif
 
 <div class="card">
     <h2>Document checklist</h2>
@@ -62,9 +81,15 @@
     @foreach($types as $key => $type)
         @php
             $latest = ($documents[$key] ?? collect())->first();
+            $latestFile = $latestStates[$key] ?? null;
+            // Status of the latest document of this type. A storage error is never reported as "missing".
             if (! $type['available']) { $chipClass = 'chip-muted'; $chipText = 'Coming soon'; }
             elseif (! $latest) { $chipClass = 'chip-muted'; $chipText = 'Not started'; }
-            elseif ($latest->status === 'generated') { $chipClass = 'chip-ok'; $chipText = 'Generated'; }
+            elseif ($latest->status === 'generated' && $latestFile === 'available') { $chipClass = 'chip-ok'; $chipText = 'Generated'; }
+            elseif ($latest->status === 'generated' && $latestFile === 'unreadable') { $chipClass = 'chip-warn'; $chipText = 'File cannot be checked - storage not responding'; }
+            elseif ($latest->status === 'generated') { $chipClass = 'chip-warn'; $chipText = 'DOCX file missing - generate again'; }
+            elseif ($latest->status === 'failed') { $chipClass = 'chip-warn'; $chipText = 'Generation failed - try again'; }
+            elseif ($latestFile === 'outdated') { $chipClass = 'chip-warn'; $chipText = 'Draft - DOCX outdated'; }
             else { $chipClass = 'chip-warn'; $chipText = 'Draft - needs completion'; }
         @endphp
         <div class="doc-row">
@@ -79,6 +104,9 @@
                         <a class="btn btn-primary" href="{{ $latest->status === 'generated' ? route('documents.show', $latest->id) : route('documents.edit', $latest->id) }}">
                             {{ $latest->status === 'generated' ? 'Open' : 'Continue' }}
                         </a>
+                        @if($latest->status === 'generated' && $latestFile === 'available')
+                            <a href="{{ route('documents.download', $latest->id) }}">Download</a>
+                        @endif
                         <a href="{{ route('documents.create', [$exportCase->id, $key]) }}">New</a>
                     @else
                         <a class="btn btn-primary" href="{{ route('documents.create', [$exportCase->id, $key]) }}">Create</a>
@@ -95,7 +123,7 @@
 
     <div class="actions">
         <a class="btn btn-secondary" href="{{ route('documents.index') }}">&larr; Back</a>
-        <span></span>
+        <a class="btn btn-secondary" href="{{ route('documents.history', ['product' => $exportCase->id]) }}">Document History for this product</a>
     </div>
 </div>
 @endsection

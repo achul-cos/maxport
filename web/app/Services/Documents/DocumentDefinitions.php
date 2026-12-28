@@ -9,14 +9,24 @@ use Illuminate\Validation\Rule;
  * form sections/fields and validation rules. Each document has its OWN field
  * list (they are not one shared form).
  *
- * Stage 1 only implements Commercial Invoice. The other three are listed as
- * not available yet so the UI can show them honestly as "coming soon".
+ * All four document types are implemented. A future type can still be listed
+ * with 'available' => false; the UI then shows it honestly as "coming soon".
+ *
+ * PEB Draft is a DATA PREPARATION sheet only: it is not an official customs
+ * document, has no official registration number and is never sent to Customs.
  */
 class DocumentDefinitions
 {
     public const COMMERCIAL_INVOICE = 'commercial_invoice';
     public const PACKING_LIST = 'packing_list';
     public const SHIPPING_INSTRUCTION = 'shipping_instruction';
+    public const PEB_DRAFT = 'peb_draft';
+
+    /** Mandatory marker shown on the PEB Draft form, preview and DOCX. */
+    public const PEB_MARKER = 'DRAFT PERSIAPAN DATA PEB – BUKAN DOKUMEN RESMI BEA CUKAI';
+
+    /** Document statuses stored in export_documents.status (used by the History filter). */
+    public const STATUSES = ['draft' => 'Draft', 'generated' => 'Generated', 'failed' => 'Failed'];
 
     public const CURRENCIES = ['IDR' => 'IDR', 'USD' => 'USD', 'SGD' => 'SGD'];
     public const UNITS = ['PCS' => 'PCS', 'KG' => 'KG', 'BOX' => 'BOX', 'SET' => 'SET', 'CARTON' => 'CARTON', 'UNIT' => 'UNIT'];
@@ -29,6 +39,7 @@ class DocumentDefinitions
         'karton' => 'Carton', 'palet' => 'Pallet', 'peti' => 'Crate', 'karung' => 'Sack / Bag', 'lainnya' => 'Other',
     ];
     public const FREIGHT_TERMS = ['PREPAID' => 'Freight Prepaid', 'COLLECT' => 'Freight Collect'];
+    public const TRANSPORT_MODES = ['SEA' => 'Sea', 'AIR' => 'Air', 'LAND' => 'Land', 'OTHER' => 'Other'];
     public const PAYMENT_METHODS = [
         'TT' => 'Telegraphic Transfer (T/T)', 'LC' => 'Letter of Credit (L/C)',
         'DP' => 'Documents against Payment (D/P)', 'OPEN_ACCOUNT' => 'Open Account', 'OTHER' => 'Other',
@@ -70,11 +81,21 @@ class DocumentDefinitions
                 'row_key' => null,
                 'prefix' => 'SI',
             ],
-            'peb_draft' => [
+            self::PEB_DRAFT => [
                 'label' => 'PEB Draft (Pemberitahuan Ekspor Barang)',
                 'description' => 'Data preparation draft only. Not an official customs document.',
-                'available' => false,
-                'template' => null,
+                'available' => true,
+                'template' => 'peb_draft.docx',
+                // Internal MAXPORT reference. It is NOT a PEB registration number (nomor pendaftaran).
+                'number_field' => 'peb_reference_number',
+                'date_field' => 'peb_prepared_date',
+                'paper' => 'documents.partials.peb-draft-paper',
+                'row_key' => null,
+                'prefix' => 'PEBD',
+                'notice' => self::PEB_MARKER.'. This sheet only helps you prepare export declaration data. '
+                    .'MAXPORT does not submit anything to Customs (DJBC), does not create an official PEB registration number '
+                    .'and does not calculate official duties, taxes or export levies. If you follow the BC 3.0 data elements or any '
+                    .'regional rule (for example for Batam), verify that they apply to your shipment under the customs regulations in force.',
             ],
         ];
     }
@@ -98,6 +119,7 @@ class DocumentDefinitions
             self::COMMERCIAL_INVOICE => self::invoiceSections(),
             self::PACKING_LIST => self::packingListSections(),
             self::SHIPPING_INSTRUCTION => self::shippingInstructionSections(),
+            self::PEB_DRAFT => self::pebDraftSections(),
             default => [],
         };
     }
@@ -162,6 +184,10 @@ class DocumentDefinitions
             self::SHIPPING_INSTRUCTION => [
                 'either' => [],
                 'pairs' => [['notify_name', 'notify_address', 'Notify Party Address']],
+            ],
+            self::PEB_DRAFT => [
+                'either' => [['exporter_nib', 'exporter_npwp', 'NIB or NPWP']],
+                'pairs' => [],
             ],
             default => ['either' => [], 'pairs' => []],
         };
@@ -391,6 +417,83 @@ class DocumentDefinitions
             ['title' => 'F. Terms and Instructions', 'fields' => [
                 'freight_terms' => $f('Freight Terms', 'select', false, [], ['options' => self::FREIGHT_TERMS]),
                 'shipping_instructions' => $f('Shipping Instructions', 'textarea', false, ['string', 'max:2000'], ['full' => true]),
+            ]],
+        ];
+    }
+
+    /**
+     * PEB Draft: data needed to PREPARE an export declaration. Fields that Product Identification
+     * does not record (destination country, country of origin, ports, export date, packages, ...)
+     * are manual entry. Nothing here is an official customs value.
+     */
+    private static function pebDraftSections(): array
+    {
+        $f = fn (...$a) => self::field(...$a);
+
+        return [
+            ['title' => 'A. Draft Information', 'fields' => [
+                'peb_reference_number' => $f('Internal Draft Reference', 'text', true, ['string', 'max:50'],
+                    ['hint' => 'MAXPORT reference only. This is NOT an official PEB registration number.']),
+                'peb_prepared_date' => $f('Preparation Date', 'date', true, ['date']),
+                'customs_office' => $f('Customs Office of Loading (Kantor Pabean Muat)', 'text', false, ['string', 'max:255'],
+                    ['hint' => 'Fill in if known. Confirm it with your customs broker / PPJK.']),
+            ]],
+            ['title' => 'B. Exporter', 'fields' => [
+                'exporter_name' => $f('Exporter Name', 'text', true, ['string', 'max:255']),
+                'exporter_address' => $f('Exporter Address', 'textarea', true, ['string', 'max:1000'], ['full' => true]),
+                'exporter_nib' => $f('NIB', 'text', false, ['required_without:exporter_npwp', 'string', 'max:50']),
+                'exporter_npwp' => $f('NPWP', 'text', false, ['required_without:exporter_nib', 'string', 'max:50']),
+            ]],
+            ['title' => 'C. Buyer / Consignee', 'fields' => [
+                'buyer_name' => $f('Buyer / Consignee Name', 'text', true, ['string', 'max:255']),
+                'buyer_address' => $f('Buyer / Consignee Address', 'textarea', true, ['string', 'max:1000'], ['full' => true]),
+                'destination_country' => $f('Destination Country', 'text', true, ['string', 'max:100'],
+                    ['hint' => 'Not recorded by Product Identification. Enter it manually.']),
+            ]],
+            ['title' => 'D. Goods', 'fields' => [
+                'product_name' => $f('Product Name', 'text', true, ['string', 'max:255']),
+                'goods_description' => $f('Description of Goods', 'textarea', true, ['string', 'max:3000'], ['full' => true]),
+                'hs_code' => $f('HS Code (8 digits)', 'text', true, ['regex:/^[0-9]{8}$/'],
+                    ['hint' => 'A candidate from Product Identification must be verified before official use.']),
+                'country_of_origin' => $f('Country of Origin', 'text', true, ['string', 'max:100'],
+                    ['hint' => 'Not recorded by Product Identification. The exporter\'s country is not automatically the origin of the goods; enter it manually.']),
+                'origin_region' => $f('Region of Origin of Goods (Daerah Asal Barang)', 'text', false, ['string', 'max:255']),
+                'quantity' => $f('Quantity', 'number', true, ['numeric', 'gt:0', 'max:1000000000']),
+                'unit' => $f('Unit', 'select', true, [], ['options' => self::UNITS]),
+                'net_weight_kg' => $f('Net Weight (kg)', 'number', true, ['numeric', 'gt:0', 'max:999999999']),
+                'gross_weight_kg' => $f('Gross Weight (kg)', 'number', true, ['numeric', 'gte:net_weight_kg', 'max:999999999']),
+                'number_of_packages' => $f('Number of Packages', 'number', true, ['integer', 'min:1', 'max:1000000']),
+                'package_type' => $f('Package Type', 'select', true, [], ['options' => self::PACKAGE_TYPES]),
+            ]],
+            ['title' => 'E. Export Value', 'fields' => [
+                'currency' => $f('Currency', 'select', true, [], ['options' => self::CURRENCIES]),
+                'unit_price' => $f('Unit Price', 'number', true, ['numeric', 'min:0', 'max:1000000000000']),
+                'fob_value' => $f('FOB Value (if known)', 'number', false, ['numeric', 'min:0', 'max:1000000000000'],
+                    ['hint' => 'Leave empty if you do not have the supporting data. MAXPORT does not estimate it.']),
+            ]],
+            ['title' => 'F. Shipment', 'fields' => [
+                'port_of_loading' => $f('Port of Loading', 'text', true, ['string', 'max:255']),
+                'port_of_destination' => $f('Port of Destination', 'text', true, ['string', 'max:255']),
+                'export_date' => $f('Planned Export Date', 'date', true, ['date']),
+                'transport_mode' => $f('Mode of Transport', 'select', false, [], ['options' => self::TRANSPORT_MODES]),
+                'vessel_name' => $f('Means of Transport (vessel / flight)', 'text', false, ['string', 'max:255']),
+                'voyage_number' => $f('Voyage / Flight Number', 'text', false, ['string', 'max:100']),
+                'container_numbers' => $f('Container Number(s)', 'textarea', false, ['string', 'max:1000'], ['full' => true]),
+            ]],
+            ['title' => 'G. Transaction', 'fields' => [
+                'incoterms' => $f('Incoterms', 'select', true, [], ['options' => self::INCOTERMS]),
+                'payment_method' => $f('Payment Method', 'select', true, [], ['options' => self::PAYMENT_METHODS]),
+            ]],
+            ['title' => 'H. Supporting Documents', 'fields' => [
+                'invoice_number' => $f('Commercial Invoice Number', 'text', false, ['string', 'max:100']),
+                'invoice_date' => $f('Commercial Invoice Date', 'date', false, ['date']),
+                'packing_list_number' => $f('Packing List Number', 'text', false, ['string', 'max:100']),
+                'packing_list_date' => $f('Packing List Date', 'date', false, ['date']),
+            ]],
+            ['title' => 'I. Additional Information (optional)', 'fields' => [
+                'export_permits' => $f('Export Permits / Licences', 'textarea', false, ['string', 'max:1000'], ['full' => true]),
+                'foreign_exchange_bank' => $f('Foreign Exchange Bank (Bank Devisa)', 'text', false, ['string', 'max:255']),
+                'additional_notes' => $f('Other Notes', 'textarea', false, ['string', 'max:2000'], ['full' => true]),
             ]],
         ];
     }

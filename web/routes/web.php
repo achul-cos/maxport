@@ -29,6 +29,8 @@ Route::middleware('auth')->group(function () {
 
         // Export Documents (Generate Document module)
         Route::get('/documents', [DocumentController::class, 'index'])->name('documents.index');
+        // Document History = export_documents of this user (not the classification history at /history).
+        Route::get('/documents/history', [DocumentController::class, 'history'])->name('documents.history');
         Route::get('/documents/cases/{caseId}', [DocumentController::class, 'types'])->whereUuid('caseId')->name('documents.types');
         Route::get('/documents/cases/{caseId}/{type}/create', [DocumentController::class, 'create'])->whereUuid('caseId')->name('documents.create');
         Route::post('/documents/cases/{caseId}/{type}', [DocumentController::class, 'store'])->whereUuid('caseId')->name('documents.store');
