@@ -26,6 +26,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/screenings/upload', [ProductScreeningController::class, 'screeningUpload'])->name('screenings.upload');
     Route::post('/screenings/upload', [ProductScreeningController::class, 'startScreening'])->name('screenings.upload.start');
     Route::get('/screenings/processing', [ProductScreeningController::class, 'screeningProcessing'])->name('screenings.processing');
+    Route::get('/screenings/validation', [ProductScreeningController::class, 'screeningValidation'])->name('screenings.validation');
 
     Route::get('/history', [ProductScreeningController::class, 'history'])->name('history.index');
 

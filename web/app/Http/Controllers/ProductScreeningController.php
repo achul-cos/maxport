@@ -814,6 +814,19 @@ class ProductScreeningController extends Controller
         ]);
     }
 
+    public function screeningValidation(Request $request): View|RedirectResponse
+    {
+        $results = $request->session()->get('screening_results');
+
+        if (! is_array($results) || count($results) === 0) {
+            return redirect()->route('screenings.upload');
+        }
+
+        return view('screenings.validation', [
+            'results' => $results,
+        ]);
+    }
+
     public function startScreening(Request $request): JsonResponse
     {
         $validated = $request->validate([

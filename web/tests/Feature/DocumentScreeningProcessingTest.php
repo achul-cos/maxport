@@ -69,4 +69,38 @@ class DocumentScreeningProcessingTest extends TestCase
             ->get(route('screenings.processing'))
             ->assertRedirect(route('screenings.upload'));
     }
+
+    public function test_validation_page_requires_completed_upload(): void
+    {
+        $exporter = User::factory()->create();
+
+        $this->actingAs($exporter)
+            ->get(route('screenings.validation'))
+            ->assertRedirect(route('screenings.upload'));
+    }
+
+    public function test_completed_upload_can_open_validation_page(): void
+    {
+        $exporter = User::factory()->create();
+
+        session([
+            'screening_results' => [
+                [
+                    'fields' => [
+                        'product_description' => 'USB-C Cable',
+                        'hs_codes' => ['85444200'],
+                        'quantity' => 1000,
+                    ],
+                    'validation_errors' => [],
+                ],
+            ],
+        ]);
+
+        $this->actingAs($exporter)
+            ->get(route('screenings.validation'))
+            ->assertOk()
+            ->assertSee('Document Validation')
+            ->assertSee('Result')
+            ->assertSee('USB-C Cable');
+    }
 }

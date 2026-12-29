@@ -166,14 +166,13 @@
                     </div>
                 @endif
 
-                <div x-data="{ open: false }">
-                    <button type="button" class="ocr-details-button" x-on:click="open = ! open">
-                        <span x-text="open ? 'Hide Processing Details' : 'View Processing Details'"></span>
-                    </button>
-                    <div x-show="open" x-cloak class="ocr-details">
-                        <pre>{{ json_encode($firstResult, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre>
-                    </div>
-                </div>
+                <a
+                    href="{{ route('screenings.validation') }}"
+                    class="ocr-details-button"
+                    aria-label="Continue to document validation"
+                >
+                    Continue
+                </a>
             </aside>
         </div>
     </div>
