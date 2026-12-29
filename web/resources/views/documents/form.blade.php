@@ -13,6 +13,10 @@
         <div class="card" style="margin:0">
             <h2>{{ $definition['label'] }} - {{ $productName }}</h2>
 
+            @if(! empty($definition['notice']))
+                <div class="warning" role="note">{{ $definition['notice'] }}</div>
+            @endif
+
             @if($hsUnverified)
                 <div class="warning">
                     The HS Code is a <strong>candidate that has not been verified</strong>.
@@ -66,6 +70,10 @@
                                 @if($field['input'] === 'number')
                                     <small class="small-meta">Digits only, e.g. 1000 or 12.5 (no thousand separators).</small>
                                 @endif
+                            @endif
+
+                            @if(! empty($field['hint']))
+                                <small class="hint">{{ $field['hint'] }}</small>
                             @endif
 
                             @error($key)

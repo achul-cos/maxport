@@ -23,6 +23,10 @@ Dashboard berpusat pada produk: ringkasan jumlah, hal yang perlu ditindaklanjuti
 
 Tampilkan dokumen yang tersedia untuk produk pengguna. Di formulir dokumen, jelaskan data yang sudah terisi dan kolom yang perlu dilengkapi. Pendukung seperti penjelasan sumber dan peringatan verifikasi ditampilkan di halaman web.
 
+Empat jenis dokumen tersedia: Commercial Invoice, Packing List, Shipping Instruction, dan PEB Draft. PEB Draft hanya lembar persiapan data dan selalu diberi penanda bukan dokumen resmi Bea Cukai. Negara tujuan, negara asal, pembeli, dan syarat transaksi tidak diisi otomatis pada PEB Draft.
+
+Document History menampilkan semua dokumen pengguna dengan pencarian dan filter jenis, status, serta produk. Status berkas DOCX ditampilkan terpisah. Jika berkas hilang, catatan dan datanya tetap ada sehingga DOCX bisa dibuat ulang.
+
 ## Pemeriksaan dokumen yang direncanakan
 
 Setelah pengguna mengunggah dokumen yang telah diisi, tampilkan hasil pemeriksaan sebagai **Sesuai** atau daftar temuan. Setiap temuan menyebutkan kolom terdampak, alasan, dan tindakan yang bisa dilakukan. Contohnya, tampilkan bahwa kolom jumlah kosong atau bahwa tegangan di dokumen berbeda dari spesifikasi produk.

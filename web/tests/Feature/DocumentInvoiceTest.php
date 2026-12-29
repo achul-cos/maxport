@@ -129,15 +129,18 @@ class DocumentInvoiceTest extends TestCase
             ->assertDontSee('Someone Elses Product');
     }
 
-    public function test_type_page_lists_invoice_and_marks_others_coming_soon(): void
+    public function test_type_page_lists_all_four_documents_and_none_is_coming_soon(): void
     {
         $case = $this->makeCase();
 
+        // PEB Draft is implemented now, so the four supported documents can all be created.
         $this->actingAs($this->user)->get(route('documents.types', $case->id))
             ->assertOk()
             ->assertSee('Commercial Invoice')
             ->assertSee('Packing List')
-            ->assertSee('Coming soon');
+            ->assertSee('Shipping Instruction')
+            ->assertSee('PEB Draft')
+            ->assertSee(route('documents.create', [$case->id, 'peb_draft']), false);
     }
 
     public function test_user_cannot_use_another_users_product(): void
@@ -161,9 +164,11 @@ class DocumentInvoiceTest extends TestCase
     {
         $case = $this->makeCase();
 
-        // PEB Draft is still "coming soon"; Packing List and Shipping Instruction are implemented now.
-        $this->actingAs($this->user)->get(route('documents.create', [$case->id, 'peb_draft']))->assertNotFound();
+        // All four supported types are implemented; an unknown type is still rejected.
+        $this->actingAs($this->user)->get(route('documents.create', [$case->id, 'peb_draft']))->assertOk();
         $this->actingAs($this->user)->get(route('documents.create', [$case->id, 'does_not_exist']))->assertNotFound();
+        $this->actingAs($this->user)->post(route('documents.store', [$case->id, 'does_not_exist']), $this->validInput())->assertNotFound();
+        $this->assertSame(0, ExportDocument::count());
     }
 
     // ---- prefill -------------------------------------------------------
@@ -507,15 +512,15 @@ class DocumentInvoiceTest extends TestCase
             ->assertOk()
             ->assertSee('Selected export product')
             ->assertSee('Needs verification')
-            ->assertSee('0 of 3 available document')
+            ->assertSee('0 of 4 available document')
             ->assertSee('Not started');
 
         $this->createDocument($case);
 
         $this->actingAs($this->user)->get(route('documents.types', $case->id))
             ->assertOk()
-            ->assertSee('1 of 3 available document')
-            ->assertSee('33%')
+            ->assertSee('1 of 4 available document')
+            ->assertSee('25%')
             ->assertSee('Generated');
     }
 

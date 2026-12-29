@@ -102,6 +102,7 @@ class DocumentGenerator
         return match ($document->document_type) {
             DocumentDefinitions::PACKING_LIST => $this->packingListValues($document),
             DocumentDefinitions::SHIPPING_INSTRUCTION => $this->shippingInstructionValues($document),
+            DocumentDefinitions::PEB_DRAFT => $this->pebDraftValues($document),
             default => $this->invoiceValues($document),
         };
     }
@@ -271,6 +272,80 @@ class DocumentGenerator
             'container_information' => $opt('container_information'),
             'freight_terms' => $this->text(DocumentDefinitions::FREIGHT_TERMS[$d['freight_terms'] ?? ''] ?? null),
             'shipping_instructions' => $opt('shipping_instructions'),
+
+            'hs_note' => $hsUnverified
+                ? '* HS Code is a candidate suggested by MAXPORT and has NOT been verified. Confirm it before any official use.'
+                : '',
+        ], 'items' => []];
+    }
+
+    /**
+     * PEB Draft: data preparation sheet only. No official registration number and no duty/tax/levy
+     * calculation. The transaction value is only quantity x unit price; FOB is shown only when typed.
+     *
+     * @return array{scalars: array<string,string>, items: array<int, array<string,string>>}
+     */
+    private function pebDraftValues(ExportDocument $document): array
+    {
+        $d = $document->data;
+        $opt = fn (string $key) => $this->text($d[$key] ?? null);
+        $hsUnverified = (new DocumentPrefiller())->hsIsUnverified($document->source_snapshot ?? []);
+        $currency = (string) ($d['currency'] ?? '');
+        $packages = (int) ($d['number_of_packages'] ?? 0);
+        $packageType = DocumentDefinitions::PACKAGE_TYPES[$d['package_type'] ?? ''] ?? ($d['package_type'] ?? null);
+        $filled = fn (string $key) => trim((string) ($d[$key] ?? '')) !== '';
+
+        return ['scalars' => [
+            'peb_marker' => DocumentDefinitions::PEB_MARKER,
+            'peb_reference_number' => $opt('peb_reference_number'),
+            'peb_prepared_date' => $this->date($d['peb_prepared_date'] ?? null),
+            'customs_office' => $opt('customs_office'),
+
+            'exporter_name' => $opt('exporter_name'),
+            'exporter_address' => $opt('exporter_address'),
+            'exporter_nib' => $opt('exporter_nib'),
+            'exporter_npwp' => $opt('exporter_npwp'),
+
+            'buyer_name' => $opt('buyer_name'),
+            'buyer_address' => $opt('buyer_address'),
+            'destination_country' => $opt('destination_country'),
+
+            'product_name' => $opt('product_name'),
+            'goods_description' => $opt('goods_description'),
+            'hs_code_display' => $filled('hs_code') ? $d['hs_code'].($hsUnverified ? ' *' : '') : '-',
+            'country_of_origin' => $opt('country_of_origin'),
+            'origin_region' => $opt('origin_region'),
+            'quantity' => $filled('quantity') ? trim($this->quantity($d['quantity']).' '.($d['unit'] ?? '')) : '-',
+            'net_weight' => $filled('net_weight_kg') ? $this->quantity($d['net_weight_kg']).' kg' : '-',
+            'gross_weight' => $filled('gross_weight_kg') ? $this->quantity($d['gross_weight_kg']).' kg' : '-',
+            'packages' => $packages > 0 ? $packages.' '.$this->text($packageType) : '-',
+
+            'currency' => $this->text($currency),
+            'unit_price' => $filled('unit_price') ? $this->money((float) $d['unit_price'], $currency) : '-',
+            'transaction_value' => ($filled('quantity') && $filled('unit_price'))
+                ? $this->money($this->totals($d)['subtotal'], $currency)
+                : '-',
+            'fob_value' => $filled('fob_value') ? $this->money((float) $d['fob_value'], $currency) : 'Not provided',
+
+            'port_of_loading' => $opt('port_of_loading'),
+            'port_of_destination' => $opt('port_of_destination'),
+            'export_date' => $this->date($d['export_date'] ?? null),
+            'transport_mode' => $this->text(DocumentDefinitions::TRANSPORT_MODES[$d['transport_mode'] ?? ''] ?? null),
+            'vessel_name' => $opt('vessel_name'),
+            'voyage_number' => $opt('voyage_number'),
+            'container_numbers' => $opt('container_numbers'),
+
+            'incoterms' => $opt('incoterms'),
+            'payment_method' => $this->text(DocumentDefinitions::PAYMENT_METHODS[$d['payment_method'] ?? ''] ?? ($d['payment_method'] ?? null)),
+
+            'invoice_number' => $opt('invoice_number'),
+            'invoice_date' => $this->date($d['invoice_date'] ?? null),
+            'packing_list_number' => $opt('packing_list_number'),
+            'packing_list_date' => $this->date($d['packing_list_date'] ?? null),
+
+            'export_permits' => $opt('export_permits'),
+            'foreign_exchange_bank' => $opt('foreign_exchange_bank'),
+            'additional_notes' => $opt('additional_notes'),
 
             'hs_note' => $hsUnverified
                 ? '* HS Code is a candidate suggested by MAXPORT and has NOT been verified. Confirm it before any official use.'
