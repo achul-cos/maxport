@@ -2,7 +2,9 @@ x-laravel: &laravel
   build:
     context: .
     dockerfile: web/Dockerfile
-  env_file: ${COMPOSE_ENV_FILES:-.env.example}
+  env_file:
+    - path: ${COMPOSE_ENV_FILES:-.env}
+      required: false
   environment:
     DB_CONNECTION: pgsql
     DB_HOST: postgres

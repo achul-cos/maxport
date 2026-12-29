@@ -11,7 +11,7 @@ MAXPORT membantu eksportir Indonesia mengidentifikasi kandidat HS Code dan menyi
 
 ## Pengembangan lokal
 
-Gunakan `compose.yml` dari root proyek. `.env.example` di root adalah template bersama. Simpan konfigurasi runtime di luar repo dan set `COMPOSE_ENV_FILES` ke path file tersebut.
+Gunakan `compose.yml` dari root proyek. `.env.example` di root adalah template bersama. Tanpa `COMPOSE_ENV_FILES`, Compose memakai `.env` di root (diabaikan Git). Untuk konfigurasi runtime di luar repo, set `COMPOSE_ENV_FILES` ke path file tersebut.
 
 ```sh
 [ -f "$HOME/.maxport.env" ] || cp .env.example "$HOME/.maxport.env"

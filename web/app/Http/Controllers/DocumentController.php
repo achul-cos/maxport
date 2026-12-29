@@ -6,6 +6,7 @@ use App\Models\ExportDocument;
 use App\Models\ProductExportCase;
 use App\Services\Documents\DocumentDefinitions;
 use App\Services\Documents\DocumentGenerator;
+use App\Services\Documents\DocumentNumber;
 use App\Services\Documents\DocumentPrefiller;
 use App\Services\Products\ExportDocumentPayload;
 use Illuminate\Http\Request;
@@ -96,7 +97,7 @@ class DocumentController extends Controller
         abort_unless(DocumentDefinitions::available($type), 404);
 
         $payload = $this->payloads->forUser($request->user()->id, $caseId);
-        $values = $this->prefiller->commercialInvoice($payload);
+        $values = $this->prefiller->forType($type, $payload, $this->referenceInvoiceNumber($request, $caseId));
 
         return $this->editorView($type, $case->product_name, $values, [
             'autofilled' => $this->prefiller->autofilledKeys($values),
@@ -114,17 +115,18 @@ class DocumentController extends Controller
         abort_unless(DocumentDefinitions::available($type), 404);
 
         $action = $this->action($request);
-        $data = $this->validated($request->all(), $type, $action !== 'generate');
+        $data = $this->validated($request, $type, $action !== 'generate');
 
         $payload = $this->payloads->forUser($request->user()->id, $caseId);
-        $values = $this->prefiller->commercialInvoice($payload);
+        $values = $this->prefiller->forType($type, $payload, $this->referenceInvoiceNumber($request, $caseId));
+        $definition = DocumentDefinitions::get($type);
 
         $document = ExportDocument::create([
             'user_id' => $request->user()->id,
             'product_export_case_id' => $caseId,
             'document_type' => $type,
-            'document_number' => $data['invoice_number'] ?? null,
-            'document_date' => $data['invoice_date'] ?? null,
+            'document_number' => $data[$definition['number_field']] ?? null,
+            'document_date' => $data[$definition['date_field']] ?? null,
             'status' => 'draft',
             'data' => $data,
             'source_snapshot' => array_merge($payload, [
@@ -140,7 +142,6 @@ class DocumentController extends Controller
     {
         $document = $this->findDocument($request, $documentId);
         $data = $document->data;
-        $filled = fn ($v) => is_string($v) ? trim($v) !== '' : ($v !== null && $v !== '');
         $hsUnverified = $this->prefiller->hsIsUnverified($document->source_snapshot ?? []);
 
         return view('documents.show', [
@@ -149,12 +150,7 @@ class DocumentController extends Controller
             'totals' => $this->generator->totals($data),
             'hsUnverified' => $hsUnverified,
             'completion' => DocumentDefinitions::completion($document->document_type, $data),
-            'checklist' => [
-                ['label' => 'Buyer details completed', 'ok' => $filled($data['buyer_name'] ?? null) && $filled($data['buyer_address'] ?? null)],
-                ['label' => 'Exporter identity (NIB or NPWP) provided', 'ok' => $filled($data['exporter_nib'] ?? null) || $filled($data['exporter_npwp'] ?? null)],
-                ['label' => 'Goods, quantity and price completed', 'ok' => $filled($data['product_name'] ?? null) && $filled($data['quantity'] ?? null) && $filled($data['unit'] ?? null) && $filled($data['unit_price'] ?? null)],
-                ['label' => 'HS Code verified', 'ok' => ! $hsUnverified && $filled($data['hs_code'] ?? null)],
-            ],
+            'checklist' => $this->checklist($document->document_type, $data, $hsUnverified),
         ]);
     }
 
@@ -176,13 +172,14 @@ class DocumentController extends Controller
     {
         $document = $this->findDocument($request, $documentId);
         $action = $this->action($request);
-        $data = $this->validated($request->all(), $document->document_type, $action !== 'generate');
+        $data = $this->validated($request, $document->document_type, $action !== 'generate');
+        $definition = DocumentDefinitions::get($document->document_type);
 
         // Only this document's own data changes. product_export_cases is untouched.
         $document->update([
             'data' => $data,
-            'document_number' => $data['invoice_number'] ?? null,
-            'document_date' => $data['invoice_date'] ?? null,
+            'document_number' => $data[$definition['number_field']] ?? null,
+            'document_date' => $data[$definition['date_field']] ?? null,
             'status' => 'draft',
             'revision' => $document->revision + 1,
         ]);
@@ -196,8 +193,10 @@ class DocumentController extends Controller
         $document = $this->findDocument($request, $documentId);
         $type = $document->document_type;
 
+        // Re-run the same validation used by the form, including the invoice total
+        // cross-field rule and the shared number normalizer.
         try {
-            $this->validated($document->data, $type, false);
+            $this->validated(Request::create('/', 'POST', $document->data), $type, false);
         } catch (ValidationException $exception) {
             return redirect()->route('documents.edit', $document->id)->withErrors($exception->validator);
         }
@@ -228,6 +227,8 @@ class DocumentController extends Controller
     {
         return view('documents.form', array_merge([
             'type' => $type,
+            'definition' => DocumentDefinitions::get($type),
+            'completionRules' => DocumentDefinitions::completionRules($type),
             'productName' => $productName,
             'sections' => DocumentDefinitions::sections($type),
             'values' => $values,
@@ -265,22 +266,118 @@ class DocumentController extends Controller
             ->with('success', 'Draft saved.');
     }
 
-    private function validated(array $input, string $type, bool $draft): array
-    {
-        $data = Validator::make(
-            $input,
-            DocumentDefinitions::rules($type, $draft),
-            DocumentDefinitions::messages($type)
-        )->validate();
 
-        // Cross-field rule: the grand total can never be negative.
-        if (! $draft && $this->generator->totals($data)['grand_total'] < 0) {
+    private function validated(Request $request, string $type, bool $draft): array
+    {
+        $numberErrors = $this->normalizeNumbers($request, $type);
+
+        // Fields whose number could not be read are reported with our own clear message,
+        // so they are left out of the normal rules (no duplicate messages).
+        $rules = array_diff_key(DocumentDefinitions::rules($type, $draft), $numberErrors);
+
+        $validator = Validator::make($request->all(), $rules, DocumentDefinitions::messages($type));
+        $validator->after(function ($validator) use ($numberErrors) {
+            foreach ($numberErrors as $key => $message) {
+                $validator->errors()->add($key, $message);
+            }
+        });
+
+        if ($validator->fails()) {
+            throw new ValidationException($validator);
+        }
+
+        $data = $validator->validated();
+
+        // Cross-field rule (invoice only): the grand total can never be negative.
+        // This rule applies only when generating, not when saving a draft.
+        if (
+            !$draft &&
+            $type === DocumentDefinitions::COMMERCIAL_INVOICE &&
+            $this->generator->totals($data)['grand_total'] < 0
+        ) {
             throw ValidationException::withMessages([
                 'discount' => 'Discount cannot be larger than the total of the goods and other amounts.',
             ]);
         }
 
         return $data;
+    }
+
+    /**
+     * Number fields are typed as text so people can use "12,5" or "1.000.000".
+     * Ambiguous input such as "1.000" is rejected with a clear message instead of being guessed.
+     * Readable numbers are written back into the request in a standard form ("1000.5").
+     *
+     * @return array<string,string> field => error message (only the fields that could not be read)
+     */
+    private function normalizeNumbers(Request $request, string $type): array
+    {
+        $errors = [];
+        $normalized = [];
+
+        foreach (DocumentDefinitions::fields($type) as $key => $field) {
+            if (($field['input'] ?? '') !== 'number') {
+                continue;
+            }
+            $raw = $request->input($key);
+            if ($raw === null || trim((string) $raw) === '') {
+                continue;
+            }
+
+            [$value, $error] = DocumentNumber::normalize((string) $raw);
+            if ($error !== null) {
+                $errors[$key] = $field['label'].': '.$error;
+            } else {
+                $normalized[$key] = $value;
+            }
+        }
+
+        $request->merge($normalized);
+
+        return $errors;
+    }
+
+    /** Number of the latest Commercial Invoice made for the same product (used by the Packing List). */
+    private function referenceInvoiceNumber(Request $request, string $caseId): ?string
+    {
+        $invoice = ExportDocument::where('user_id', $request->user()->id)
+            ->where('product_export_case_id', $caseId)
+            ->where('document_type', DocumentDefinitions::COMMERCIAL_INVOICE)
+            ->latest()
+            ->first();
+
+        $number = $invoice?->document_number;
+
+        return ($number !== null && $number !== '') ? $number : null;
+    }
+
+    /** "Final review" items shown next to the preview. Computed from the data, never typed by hand. */
+    private function checklist(string $type, array $data, bool $hsUnverified): array
+    {
+        $filled = fn ($v) => is_string($v) ? trim($v) !== '' : ($v !== null && $v !== '');
+        $all = fn (array $keys) => collect($keys)->every(fn ($k) => $filled($data[$k] ?? null));
+        $hs = ['label' => 'HS Code verified', 'ok' => ! $hsUnverified && $filled($data['hs_code'] ?? null)];
+
+        return match ($type) {
+            DocumentDefinitions::PACKING_LIST => [
+                ['label' => 'Buyer details completed', 'ok' => $all(['buyer_name', 'buyer_address'])],
+                ['label' => 'Goods and quantity completed', 'ok' => $all(['product_name', 'quantity', 'unit'])],
+                ['label' => 'Packages, package type and weights completed', 'ok' => $all(['number_of_packages', 'package_type', 'net_weight_kg', 'gross_weight_kg'])],
+                $hs,
+            ],
+            DocumentDefinitions::SHIPPING_INSTRUCTION => [
+                ['label' => 'Shipper and consignee completed', 'ok' => $all(['shipper_name', 'shipper_address', 'consignee_name', 'consignee_address'])],
+                ['label' => 'Ports of loading and destination completed', 'ok' => $all(['port_of_loading', 'port_of_destination'])],
+                ['label' => 'Cargo (packages and gross weight) completed', 'ok' => $all(['goods_description', 'number_of_packages', 'package_type', 'gross_weight_kg'])],
+                $hs,
+            ],
+            default => [
+                ['label' => 'Buyer details completed', 'ok' => $all(['buyer_name', 'buyer_address'])],
+                ['label' => 'Exporter identity (NIB or NPWP) provided', 'ok' => $filled($data['exporter_nib'] ?? null) || $filled($data['exporter_npwp'] ?? null)],
+                ['label' => 'Goods, quantity and price completed', 'ok' => $all(['product_name', 'quantity', 'unit', 'unit_price'])],
+                $hs,
+            ],
+        };
     }
 
     /** Only the owner's COMPLETED identification can be used. Others get 404 (same as Maya's module). */

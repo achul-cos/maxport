@@ -9,13 +9,13 @@
     "theme_color": "#0051D5",
     "icons": [
         {
-            "src": "/logo/maxport-mark-192.png",
+            "src": "/logo/maxport-icon-192.png",
             "sizes": "192x192",
             "type": "image/png",
             "purpose": "any"
         },
         {
-            "src": "/logo/maxport-mark-512.png",
+            "src": "/logo/maxport-icon-512.png",
             "sizes": "512x512",
             "type": "image/png",
             "purpose": "any"

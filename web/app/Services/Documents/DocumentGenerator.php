@@ -54,23 +54,25 @@ class DocumentGenerator
             foreach ($values['scalars'] as $key => $value) {
                 $processor->setValue($key, $this->escape($value));
             }
-            // One row per goods line. Today there is exactly one (one case = one product),
-            // but the template and this call already work for several rows.
-            $processor->cloneRowAndSetValues('item_no', array_map(
-                fn (array $row) => array_map(fn ($v) => $this->escape($v), $row),
-                $values['items']
-            ));
+            // One row per goods line (only for templates that have a table of goods).
+            // Today there is exactly one (one case = one product), but the call already works for several rows.
+            if (! empty($definition['row_key']) && ! empty($values['items'])) {
+                $processor->cloneRowAndSetValues($definition['row_key'], array_map(
+                    fn (array $row) => array_map(fn ($v) => $this->escape($v), $row),
+                    $values['items']
+                ));
+            }
 
             $processor->saveAs($tmp);
 
             $path = "documents/{$document->user_id}/{$document->id}.docx";
-            $disk = config('filesystems.documents_disk');
+            // Keep the storage-disk configuration from the existing main branch.
+            $disk = config('filesystems.documents_disk', 'local');
             $contents = file_get_contents($tmp);
 
             if ($contents === false || ! Storage::disk($disk)->put($path, $contents)) {
                 throw new RuntimeException('Writing the generated document failed.');
             }
-
 
             $document->forceFill([
                 'status' => 'generated',
@@ -96,6 +98,16 @@ class DocumentGenerator
 
     /** @return array{scalars: array<string,string>, items: array<int, array<string,string>>} */
     public function templateValues(ExportDocument $document): array
+    {
+        return match ($document->document_type) {
+            DocumentDefinitions::PACKING_LIST => $this->packingListValues($document),
+            DocumentDefinitions::SHIPPING_INSTRUCTION => $this->shippingInstructionValues($document),
+            default => $this->invoiceValues($document),
+        };
+    }
+
+    /** @return array{scalars: array<string,string>, items: array<int, array<string,string>>} */
+    private function invoiceValues(ExportDocument $document): array
     {
         $d = $document->data;
         $t = $this->totals($d);
@@ -156,6 +168,114 @@ class DocumentGenerator
         ]];
 
         return ['scalars' => $scalars, 'items' => $items];
+    }
+
+    /** @return array{scalars: array<string,string>, items: array<int, array<string,string>>} */
+    private function packingListValues(ExportDocument $document): array
+    {
+        $d = $document->data;
+        $opt = fn (string $key) => $this->text($d[$key] ?? null);
+        $hsUnverified = (new DocumentPrefiller())->hsIsUnverified($document->source_snapshot ?? []);
+        $consigneeSame = empty($d['consignee_name']);
+        $packages = (int) ($d['number_of_packages'] ?? 0);
+        $packageType = DocumentDefinitions::PACKAGE_TYPES[$d['package_type'] ?? ''] ?? ($d['package_type'] ?? null);
+
+        $l = (float) ($d['length_cm'] ?? 0);
+        $w = (float) ($d['width_cm'] ?? 0);
+        $h = (float) ($d['height_cm'] ?? 0);
+        $hasDims = $l > 0 && $w > 0 && $h > 0;
+        $dims = $hasDims ? $this->quantity($l).' x '.$this->quantity($w).' x '.$this->quantity($h).' cm' : '-';
+        $volume = ($hasDims && $packages > 0) ? number_format($l * $w * $h / 1000000 * $packages, 3, '.', ',').' m3' : '-';
+
+        $scalars = [
+            'packing_list_number' => $opt('packing_list_number'),
+            'packing_list_date' => $this->date($d['packing_list_date'] ?? null),
+            'reference_invoice_number' => $opt('reference_invoice_number'),
+
+            'exporter_name' => $opt('exporter_name'),
+            'exporter_address' => $opt('exporter_address'),
+            'exporter_email' => $opt('exporter_email'),
+            'exporter_phone' => $opt('exporter_phone'),
+
+            'buyer_name' => $opt('buyer_name'),
+            'buyer_address' => $opt('buyer_address'),
+            'consignee_name' => $consigneeSame ? 'Same as buyer' : $opt('consignee_name'),
+            'consignee_address' => $consigneeSame ? '-' : $opt('consignee_address'),
+
+            'total_packages' => $packages > 0 ? (string) $packages.' '.$this->text($packageType) : '-',
+            'total_net_weight' => $this->quantity($d['net_weight_kg'] ?? 0).' kg',
+            'total_gross_weight' => $this->quantity($d['gross_weight_kg'] ?? 0).' kg',
+            'total_volume' => $volume,
+            'marks_and_numbers' => $opt('marks_and_numbers'),
+
+            'hs_note' => $hsUnverified
+                ? '* HS Code is a candidate suggested by MAXPORT and has NOT been verified. Confirm it before any official use.'
+                : '',
+        ];
+
+        $items = [[
+            'item_no' => '1',
+            'item_name' => $opt('product_name'),
+            'item_description' => $opt('product_description'),
+            'item_hs' => ($d['hs_code'] ?? '') !== '' ? $d['hs_code'].($hsUnverified ? ' *' : '') : '-',
+            'item_qty' => $this->quantity($d['quantity'] ?? 0),
+            'item_unit' => $opt('unit'),
+            'item_packages' => $packages > 0 ? (string) $packages : '-',
+            'item_package_type' => $this->text($packageType),
+            'item_net' => $this->quantity($d['net_weight_kg'] ?? 0),
+            'item_gross' => $this->quantity($d['gross_weight_kg'] ?? 0),
+            'item_dims' => $dims,
+        ]];
+
+        return ['scalars' => $scalars, 'items' => $items];
+    }
+
+    /** @return array{scalars: array<string,string>, items: array<int, array<string,string>>} */
+    private function shippingInstructionValues(ExportDocument $document): array
+    {
+        $d = $document->data;
+        $opt = fn (string $key) => $this->text($d[$key] ?? null);
+        $hsUnverified = (new DocumentPrefiller())->hsIsUnverified($document->source_snapshot ?? []);
+        $notifySame = empty($d['notify_name']);
+        $packages = (int) ($d['number_of_packages'] ?? 0);
+        $packageType = DocumentDefinitions::PACKAGE_TYPES[$d['package_type'] ?? ''] ?? ($d['package_type'] ?? null);
+        $hs = ($d['hs_code'] ?? '') !== '' ? $d['hs_code'].($hsUnverified ? ' *' : '') : '-';
+
+        return ['scalars' => [
+            'si_number' => $opt('si_number'),
+            'si_date' => $this->date($d['si_date'] ?? null),
+            'booking_number' => $opt('booking_number'),
+            'shipping_date' => $this->date($d['shipping_date'] ?? null),
+
+            'shipper_name' => $opt('shipper_name'),
+            'shipper_address' => $opt('shipper_address'),
+            'shipper_contact' => $opt('shipper_contact'),
+
+            'consignee_name' => $opt('consignee_name'),
+            'consignee_address' => $opt('consignee_address'),
+            'notify_name' => $notifySame ? 'Same as consignee' : $opt('notify_name'),
+            'notify_address' => $notifySame ? '-' : $opt('notify_address'),
+
+            'port_of_loading' => $opt('port_of_loading'),
+            'port_of_destination' => $opt('port_of_destination'),
+            'place_of_receipt' => $opt('place_of_receipt'),
+            'place_of_delivery' => $opt('place_of_delivery'),
+            'vessel_name' => $opt('vessel_name'),
+            'voyage_number' => $opt('voyage_number'),
+
+            'goods_description' => $opt('goods_description'),
+            'hs_code_display' => $hs,
+            'number_of_packages' => $packages > 0 ? (string) $packages.' '.$this->text($packageType) : '-',
+            'gross_weight' => $this->quantity($d['gross_weight_kg'] ?? 0).' kg',
+            'measurement' => ($d['measurement_cbm'] ?? '') !== '' ? $this->quantity($d['measurement_cbm']).' m3' : '-',
+            'container_information' => $opt('container_information'),
+            'freight_terms' => $this->text(DocumentDefinitions::FREIGHT_TERMS[$d['freight_terms'] ?? ''] ?? null),
+            'shipping_instructions' => $opt('shipping_instructions'),
+
+            'hs_note' => $hsUnverified
+                ? '* HS Code is a candidate suggested by MAXPORT and has NOT been verified. Confirm it before any official use.'
+                : '',
+        ], 'items' => []];
     }
 
     private function text(mixed $value): string
