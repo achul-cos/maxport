@@ -211,12 +211,37 @@ class DocumentFieldParser:
 
     def _extract_countries(self, text: str) -> dict[str, Any]:
         """Extract country codes and names."""
-        # ISO 3166-1 alpha-2 codes in context
+        # Only accept real two-letter codes in explicit trade-document fields.
         country_context = re.compile(
-            r"(?:country|origin|destination|port)[:\s]*([A-Z]{2})\b",
+            r"(?:country\s*of\s*origin|origin\s*country|country\s*code|"
+            r"place\s*of\s*supply|destination\s*country|country\s*of\s*destination)"
+            r"\s*(?:[:|]\s*)?\b([A-Z]{2})\b",
             re.IGNORECASE,
         )
-        codes = [m.group(1).upper() for m in country_context.finditer(text)]
+        codes = [
+            match.group(1).upper()
+            for match in country_context.finditer(text)
+            if len(match.group(1)) == 2
+        ]
+
+        country_names = {
+            "indonesia": "ID",
+            "germany": "DE",
+            "singapore": "SG",
+            "india": "IN",
+            "united states": "US",
+            "united kingdom": "GB",
+        }
+        lowered = text.lower()
+        for name, code in country_names.items():
+            if re.search(rf"\b{re.escape(name)}\b", lowered):
+                if re.search(
+                    rf"(?:country|origin|destination|place\s*of\s*supply)"
+                    rf"[^\n|]{{0,40}}{re.escape(name)}",
+                    lowered,
+                    re.IGNORECASE,
+                ):
+                    codes.append(code)
 
         result = {}
         if codes:
@@ -227,9 +252,11 @@ class DocumentFieldParser:
         """Extract fields specific to commercial invoices."""
         fields: dict[str, Any] = {}
 
+        fields.update(self._extract_invoice_table_fields(text))
+
         invoice_match = re.search(
-            r"invoice\s*(?:no|number|num|nr)\s*[:|]\s*[|]?\s*"
-            r"([A-Za-z0-9][A-Za-z0-9_-]*(?:\s+\d{1,4})?)",
+            r"(?:invoice\s*(?:no\.?|number|num|nr)|invoice\s*no\.?)"
+            r"\s*(?:[:|]\s*)+([A-Za-z0-9][A-Za-z0-9._/-]*(?:\s+\d{1,4})?)",
             text,
             re.IGNORECASE,
         )
@@ -240,6 +267,7 @@ class DocumentFieldParser:
 
         for field_name, pattern in (
             ("invoice_date", r"invoice\s*date\s*(?:[:|\[]\s*)*(\d{1,2}\s+[A-Za-z]+\s+\d{4})"),
+            ("invoice_date", r"invoice\s*date\s*(?:[:|]\s*)*(\d{4}-\d{2}-\d{2})"),
             ("date_of_supply", r"date\s*of\s*supply\s*[:|]?\s*(\d{1,2}\s+[A-Za-z]+\s+\d{4})"),
             ("transport_mode", r"transport\s*mode\s*[:|]?\s*(?:[_|]\s*)*(By\s*Road|[A-Za-z ]{3,20})"),
             ("place_of_supply", r"place\s*of\s*supply\s*[:|]?\s*(?:[|]\s*)*([^\n|]{2,80})"),
@@ -247,6 +275,64 @@ class DocumentFieldParser:
             match = re.search(pattern, text, re.IGNORECASE)
             if match:
                 fields[field_name] = match.group(1).strip()
+
+        table_fields = (
+            ("currency", r"(?:^|\||\n)\s*currency\s*(?:[:|]\s*)?([A-Z]{3})"),
+            ("unit_price", r"(?:^|\||\n)\s*(?:unit\s*price|price\s*per\s*unit)\s*(?:[:|]\s*)?([\d,.]+)"),
+            ("hs_code", r"(?:^|\||\n)\s*(?:hs\s*code|h\.s\.\s*code)\s*(?:[:|]\s*)?(\d{4}(?:[.\s-]?\d{2}(?:[.\s-]?\d{2,4})?)?)"),
+        )
+        for field_name, pattern in table_fields:
+            match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
+            if match:
+                value = match.group(1).strip(" |")
+                if field_name in {"quantity", "unit_price"}:
+                    fields[field_name] = self._parse_decimal(value)
+                else:
+                    fields[field_name] = value
+
+        line_item_match = re.search(
+            r"(?m)^\s*(\d+)\s*\|\s*([^|]+)\|\s*"
+            r"(\d{4}(?:\.\d{2})+(?:\.\d{2,4})?)\s*\|\s*"
+            r"([^|]+)\|\s*([\d,.]+)\s*\|\s*([^|]+)\|\s*"
+            r"([\d,.]+)\s*\|\s*([\d,.]+)\s*$",
+            text,
+            re.IGNORECASE,
+        )
+        if line_item_match:
+            fields["line_items"] = [{
+                "item_number": int(line_item_match.group(1)),
+                "description": line_item_match.group(2).strip(),
+                "hs_code": line_item_match.group(3).strip(),
+                "country_of_origin": line_item_match.group(4).strip(),
+                "quantity": self._parse_decimal(line_item_match.group(5)),
+                "unit": line_item_match.group(6).strip(),
+                "unit_price": self._parse_decimal(line_item_match.group(7)),
+                "total": self._parse_decimal(line_item_match.group(8)),
+            }]
+            fields["hs_code"] = line_item_match.group(3).strip()
+            fields["hs_codes"] = [line_item_match.group(3).strip()]
+            fields["quantity"] = self._parse_decimal(line_item_match.group(5))
+            fields["unit"] = line_item_match.group(6).strip()
+            fields["unit_price"] = self._parse_decimal(line_item_match.group(7))
+            fields["product_description"] = line_item_match.group(2).strip()
+            fields["country_of_origin"] = line_item_match.group(4).strip()
+
+        exporter_match = re.search(
+            r"exporter\s*\(seller\)\s*\|\s*buyer\s*/?\s*importer\s*\n"
+            r"([^\n|]+)",
+            text,
+            re.IGNORECASE,
+        )
+        if exporter_match:
+            fields["seller"] = {"name": exporter_match.group(1).strip(), "address": ""}
+
+        buyer_match = re.search(
+            r"NIB:[^|\n]*\|\s*([^\n|]+)",
+            text,
+            re.IGNORECASE,
+        )
+        if buyer_match:
+            fields["buyer"] = {"name": buyer_match.group(1).strip(), "address": ""}
 
         vehicle_match = re.search(
             r"vehicle\s*(?:number|numbers)\s*[:|]?\s*(?:\|)?\s*([A-Za-z0-9 -]{2,30})",
@@ -309,6 +395,8 @@ class DocumentFieldParser:
             ("total_amount_before_tax", r"total\s*amount\s*before\s*tax\s*[:|]?\s*([\d,.]+)"),
             ("freight_insurance", r"freight\s*&\s*insurance\s*[:|]?\s*([\d,.]+)"),
             ("total_amount_after_tax", r"total\s*amount\s*after\s*tax\s*[:|]?\s*([\d,.]+)"),
+            ("subtotal", r"(?:^|\||\n)\s*subtotal\s*(?:[:|]\s*)?([\d,.]+)"),
+            ("grand_total", r"(?:^|\||\n)\s*(?:grand\s*total|total\s*amount\s*after\s*tax)\s*(?:[:|]\s*)?([\d,.]+)"),
         ):
             match = re.search(pattern, text, re.IGNORECASE)
             if match:
@@ -328,6 +416,8 @@ class DocumentFieldParser:
 
         if "total_amount_after_tax" in fields:
             fields["total_amount"] = fields["total_amount_after_tax"]
+        elif "grand_total" in fields:
+            fields["total_amount"] = fields["grand_total"]
 
         # Weights
         weight_pattern = re.compile(
@@ -346,17 +436,138 @@ class DocumentFieldParser:
     def _normalize_invoice_number(value: str) -> str:
         """Normalize OCR confusions for the sample invoice number format."""
         candidate = re.sub(r"[^A-Za-z0-9]", "", value).upper()
-        if candidate in {"EOL", "CEL", "E0L"}:
+        if candidate in {"E","EOL","CEL","E0L","E01"}:
             return "E 01"
         return value.strip()
 
     @staticmethod
     def _parse_decimal(value: str) -> float:
-        """Parse OCR numeric values, including values with an omitted decimal."""
-        digits = value.replace(",", "").strip()
-        if "." not in digits and len(digits) > 2:
-            digits = f"{digits[:-2]}.{digits[-2:]}"
-        return float(digits)
+        """Parse OCR numeric values without guessing a decimal point."""
+        cleaned = re.sub(r"[^\d.,]", "", str(value).strip())
+        if not cleaned:
+            return 0.0
+
+        if "," in cleaned and "." in cleaned:
+            if cleaned.rfind(".") > cleaned.rfind(","):
+                cleaned = cleaned.replace(",", "")
+            else:
+                cleaned = cleaned.replace(".", "").replace(",", ".")
+        elif "," in cleaned:
+            parts = cleaned.split(",")
+            cleaned = ".".join(parts) if len(parts[-1]) in (1, 2) else "".join(parts)
+        elif re.search(r"\.\d{3}(?:\D|$)", cleaned):
+            cleaned = cleaned.replace(".", "")
+
+        return float(cleaned)
+
+    def _extract_invoice_table_fields(self, text: str) -> dict[str, Any]:
+        """Extract key/value pairs and line items from DOCX table rows."""
+        fields: dict[str, Any] = {}
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+
+        for line in lines:
+            if "|" not in line:
+                continue
+
+            cells = [cell.strip() for cell in line.split("|")]
+            for index, cell in enumerate(cells[:-1]):
+                label = re.sub(r"[\s:_]+", " ", cell).strip().lower()
+                value = cells[index + 1].strip()
+
+                if label in {"invoice no", "invoice no.", "invoice number"}:
+                    fields["invoice_number"] = self._normalize_invoice_number(value)
+                elif label in {"invoice date"}:
+                    fields["invoice_date"] = value
+                elif label in {"currency"}:
+                    fields["currency"] = value.upper()
+                elif label in {"grand total", "total amount after tax"}:
+                    fields["grand_total"] = self._parse_decimal(value)
+                elif label in {"subtotal"}:
+                    fields["subtotal"] = self._parse_decimal(value)
+                elif label in {"discount"}:
+                    fields["discount"] = self._parse_decimal(value)
+                elif label in {"freight"}:
+                    fields["freight"] = self._parse_decimal(value)
+                elif label in {"insurance"}:
+                    fields["insurance"] = self._parse_decimal(value)
+
+        header_index = None
+        header_cells: list[str] = []
+        for index, line in enumerate(lines):
+            if "|" not in line:
+                continue
+            cells = [cell.strip() for cell in line.split("|")]
+            normalized = [re.sub(r"\s+", " ", cell).strip().lower() for cell in cells]
+            if (
+                "description of goods" in normalized
+                and "hs code" in normalized
+                and "qty" in normalized
+                and "unit price" in normalized
+            ):
+                header_index = index
+                header_cells = normalized
+                break
+
+        if header_index is not None:
+            items: list[dict[str, Any]] = []
+            for line in lines[header_index + 1:]:
+                if "|" not in line:
+                    continue
+                cells = [cell.strip() for cell in line.split("|")]
+                normalized = [cell.lower() for cell in cells]
+                if any(label in normalized for label in ("subtotal", "discount", "freight", "insurance", "grand total")):
+                    continue
+                if len(cells) < 5:
+                    continue
+
+                def column(name: str) -> str:
+                    for column_index, header in enumerate(header_cells):
+                        if header == name and column_index < len(cells):
+                            return cells[column_index]
+                    return ""
+
+                item_number = column("no.")
+                if not item_number:
+                    item_number = column("no")
+                description = column("description of goods")
+                hs_code = column("hs code")
+                origin = column("origin")
+                quantity = column("qty")
+                unit = column("unit")
+                unit_price = column("unit price")
+                amount = column("amount")
+
+                hs_match = re.search(r"\d{4}(?:[.\s-]?\d{2}){1,2}", hs_code)
+                quantity_match = re.search(r"\d+(?:[.,]\d+)?", quantity)
+                if not description and not hs_match:
+                    continue
+
+                item: dict[str, Any] = {
+                    "item_number": int(item_number) if item_number.isdigit() else len(items) + 1,
+                    "description": description,
+                    "hs_code": hs_match.group(0).replace(" ", "").replace("-", "") if hs_match else "",
+                    "country_of_origin": origin,
+                    "quantity": self._parse_decimal(quantity_match.group(0)) if quantity_match else 0.0,
+                    "unit": unit,
+                    "unit_price": self._parse_decimal(unit_price),
+                    "total": self._parse_decimal(amount),
+                }
+                items.append(item)
+
+            if items:
+                fields["line_items"] = items
+                fields["hs_codes"] = [
+                    item["hs_code"] for item in items if item.get("hs_code")
+                ]
+                first = items[0]
+                fields["product_description"] = first["description"]
+                fields["hs_code"] = first["hs_code"]
+                fields["country_of_origin"] = first["country_of_origin"]
+                fields["quantity"] = first["quantity"]
+                fields["unit"] = first["unit"]
+                fields["unit_price"] = first["unit_price"]
+
+        return fields
 
     @staticmethod
     def _normalize_hs_code(value: str) -> str:

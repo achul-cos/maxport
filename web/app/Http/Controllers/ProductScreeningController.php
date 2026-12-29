@@ -800,6 +800,20 @@ class ProductScreeningController extends Controller
         return view('screenings.upload');
     }
 
+    public function screeningProcessing(Request $request): View|RedirectResponse
+    {
+        $results = $request->session()->get('screening_results');
+
+        if (! is_array($results) || count($results) === 0) {
+            return redirect()->route('screenings.upload');
+        }
+
+        return view('screenings.processing', [
+            'results' => $results,
+            'filenames' => $request->session()->get('screening_filenames', []),
+        ]);
+    }
+
     public function startScreening(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -852,9 +866,27 @@ class ProductScreeningController extends Controller
             ], $response->status());
         }
 
+        $results = $response->json();
+
+        if (! is_array($results)) {
+            return response()->json([
+                'message' => 'OCR service returned an invalid response.',
+                'details' => 'The OCR response did not contain a valid result list.',
+            ], 502);
+        }
+
+        $request->session()->put('screening_results', $results);
+        $request->session()->put(
+            'screening_filenames',
+            collect($validated['files'])
+                ->map(fn ($file) => $file->getClientOriginalName())
+                ->all()
+        );
+
         return response()->json([
             'message' => 'Document screening OCR completed.',
-            'results' => $response->json(),
+            'results' => $results,
+            'redirect' => route('screenings.processing'),
         ]);
     }
 

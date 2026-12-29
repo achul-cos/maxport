@@ -102,6 +102,7 @@ Alpine.data('documentUpload', () => ({
             }
 
             this.statusMessage = `${payload.message} ${payload.results.length} document(s) processed.`;
+            window.location.assign(payload.redirect);
         } catch (exception) {
             this.error = exception.message;
             this.statusMessage = '';
