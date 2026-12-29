@@ -2,7 +2,7 @@
 
 namespace App\Services\Products;
 
-use App\Models\ProductExportCase;
+use App\Models\Product;
 use App\Models\ProductHsRule;
 use Illuminate\Support\Collection;
 
@@ -12,9 +12,9 @@ class ProductClassificationEngine
         private readonly ProductRuleConditionMatcher $matcher
     ) {}
 
-    public function classify(ProductExportCase $exportCase): array
+    public function classify(Product $exportCase): array
     {
-        $product = $exportCase->product;
+        $product = $exportCase->type;
 
         $answers = $this->matcher->normalize(
             $exportCase->technical_answers ?? []

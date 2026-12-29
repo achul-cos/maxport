@@ -25,11 +25,16 @@
                     </div>
                 @endisset
 
-                <main class="flex-1 px-4 py-6 sm:px-8 sm:py-8">
-                    <div class="mx-auto max-w-5xl space-y-6">
-                        {{ $slot }}
-                    </div>
-                </main>
+                {{-- "flush": halaman seperti Messages yang mengisi seluruh area tanpa jarak tepi. --}}
+                @if ($flush ?? false)
+                    <main class="flex min-h-0 flex-1 flex-col">{{ $slot }}</main>
+                @else
+                    <main class="flex-1 px-4 py-6 sm:px-8 sm:py-8">
+                        <div class="mx-auto max-w-5xl space-y-6">
+                            {{ $slot }}
+                        </div>
+                    </main>
+                @endif
             </div>
         </div>
 

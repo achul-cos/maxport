@@ -10,7 +10,7 @@
             </h1>
 
             <p class="mt-1 text-sm text-ink-muted">
-                @yield('subtitle', 'Prepare draft export documents from your product identification.')
+                @yield('subtitle', 'Prepare draft export documents from your products.')
             </p>
         </div>
     </x-slot:header>

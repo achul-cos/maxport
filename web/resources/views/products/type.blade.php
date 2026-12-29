@@ -1,12 +1,17 @@
 @extends('products.layout')
 
 @section('step', '1')
-@section('page_title', 'Product Identification')
-@section('subtitle', 'Select a product category and type.')
+@section('page_title', $product ? 'Change Product Type' : 'Add Product')
+@section('subtitle', 'Choose the category and type that best match your product.')
 
 @section('content')
+@php
+    $selectedType = (int) old('product_type_id', $product?->product_type_id);
+    $selectedCategory = $categories->first(fn ($category) => $category->products->contains('id', $selectedType)) ?? $categories->first();
+@endphp
+
 <div class="card">
-    <h2>Select Product Category</h2>
+    <h2>Product category</h2>
 
     @if($categories->isEmpty())
         <div class="warning">
@@ -15,11 +20,18 @@
         </div>
     @else
         <form
-            action="{{ route('products.store') }}"
+            action="{{ $product ? route('products.type.update', $product) : route('products.store') }}"
             method="POST"
             id="product-form"
         >
             @csrf
+            @if($product) @method('PUT') @endif
+
+            @if($product?->technical_answers)
+                <div class="warning">
+                    Choosing a different type clears the technical specifications and HS Code of this product.
+                </div>
+            @endif
 
             <div class="choice-grid">
                 @foreach($categories as $category)
@@ -32,7 +44,7 @@
                                 type="radio"
                                 name="category_choice"
                                 value="{{ $category->id }}"
-                                @checked($loop->first)
+                                @checked($category->is($selectedCategory))
                             >
 
                             <strong>
@@ -46,33 +58,34 @@
             </div>
 
             <h3 class="section-title">
-                Select Product Type
+                Product type
             </h3>
 
             @foreach($categories as $category)
                 <div
                     class="product-list"
                     data-products="{{ $category->id }}"
-                    @if(!$loop->first) style="display:none" @endif
+                    @if(!$category->is($selectedCategory)) style="display:none" @endif
                 >
-                    @foreach($category->products as $product)
+                    @foreach($category->products as $type)
                         <label class="product-option">
                             <input
                                 type="radio"
-                                name="product_id"
-                                value="{{ $product->id }}"
+                                name="product_type_id"
+                                value="{{ $type->id }}"
+                                @checked($type->id === $selectedType)
                             >
 
                             <span style="flex:1">
                                 <strong>
-                                    {{ $product->name }}
+                                    {{ $type->name }}
                                 </strong>
 
                                 <span
                                     class="small-meta"
                                     style="display:block;margin-top:3px"
                                 >
-                                    {{ $product->description }}
+                                    {{ $type->description }}
                                 </span>
                             </span>
                         </label>
@@ -81,7 +94,7 @@
             @endforeach
 
             <div class="actions">
-                <span></span>
+                <a class="btn btn-secondary" href="{{ $product ? route('products.show', $product) : route('products.index') }}">Cancel</a>
 
                 <button
                     class="btn btn-primary"
@@ -132,7 +145,7 @@
                 active ? 'grid' : 'none';
 
             group.querySelectorAll(
-                'input[name="product_id"]'
+                'input[name="product_type_id"]'
             ).forEach(input => {
                 input.disabled = !active;
 
@@ -143,13 +156,13 @@
 
             if (active) {
                 const first = group.querySelector(
-                    'input[name="product_id"]'
+                    'input[name="product_type_id"]'
                 );
 
                 if (
                     first &&
                     !group.querySelector(
-                        'input[name="product_id"]:checked'
+                        'input[name="product_type_id"]:checked'
                     )
                 ) {
                     first.checked = true;
@@ -158,7 +171,7 @@
         });
 
         btn.disabled = !form.querySelector(
-            'input[name="product_id"]:checked'
+            'input[name="product_type_id"]:checked'
         );
     }
 

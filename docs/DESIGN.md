@@ -1,14 +1,27 @@
 # Desain alur pengguna
 
-## Identifikasi produk
+## Menambahkan produk
 
-Pengguna memilih produk dan mengisi spesifikasi. Formulir menampilkan pertanyaan sesuai kategori dan jawaban sebelumnya. Jika data belum cukup, pengguna perlu melihat pertanyaan yang harus dijawab agar identifikasi bisa dilanjutkan. Hasil menampilkan kandidat HS Code, alasan, referensi yang tersedia, dan status review.
+Tombol **New Product** membuka empat langkah.
 
-Gunakan bahasa yang mencerminkan statusnya, seperti **Kandidat HS Code**, **Data belum cukup**, atau **Perlu tinjauan**. Saat kandidat tersedia, pengguna dapat melanjutkan ke modul dokumen dengan konteks produk yang sama.
+1. **Category & Type**: memilih kategori dan jenis produk.
+2. **Product Information**: nama, spesifikasi teknis, kuantitas (bilangan bulat), harga, berat, dan kemasan.
+3. **Product Description**: deskripsi produk.
+4. **Product Images**: sampai delapan gambar, boleh dilewati. Gambar pertama menjadi sampul. Berkas langsung diunggah begitu dipilih.
+
+Tabel di My Products punya kolom aksi untuk melihat detail dan menghapus. Produk yang sudah punya dokumen ekspor tidak bisa dihapus.
+
+Setelah selesai, pengguna masuk ke halaman detail produk. Panel HS Code di halaman itu menampilkan kandidat, alasan, referensi, dan status review. Jika kandidat belum ditemukan, produk tetap tersimpan dengan status **HS review needed** dan panel menunjukkan spesifikasi yang perlu diperiksa. Draft bisa dilanjutkan dari dashboard atau daftar produk.
+
+Gunakan bahasa yang mencerminkan statusnya. Kandidat tidak boleh ditampilkan seolah sudah terverifikasi.
+
+## Dashboard dan navigasi
+
+Dashboard berpusat pada produk: ringkasan jumlah, hal yang perlu ditindaklanjuti, produk terbaru, sebaran kategori, dan dokumen terbaru. Menu dikelompokkan menjadi Products, Export, dan Account. Isinya diatur di `web/config/maxport.php`.
 
 ## Persiapan dokumen
 
-Tampilkan dokumen yang tersedia untuk kasus pengguna. Di formulir dokumen, jelaskan data yang sudah terisi dan kolom yang perlu dilengkapi. Pendukung seperti penjelasan sumber dan peringatan verifikasi ditampilkan di halaman web.
+Tampilkan dokumen yang tersedia untuk produk pengguna. Di formulir dokumen, jelaskan data yang sudah terisi dan kolom yang perlu dilengkapi. Pendukung seperti penjelasan sumber dan peringatan verifikasi ditampilkan di halaman web.
 
 ## Pemeriksaan dokumen yang direncanakan
 

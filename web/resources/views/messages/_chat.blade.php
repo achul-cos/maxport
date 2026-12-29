@@ -1,4 +1,7 @@
-@php $listing = $conversation->listing; @endphp
+@php
+    $product = $conversation->product;
+    $ownsProduct = $product && (int) $product->user_id === auth()->id();
+@endphp
 
 <div class="flex min-h-0 flex-1 flex-col" data-conversation="{{ $conversation->id }}"
      x-data="chatRoom({{ Js::from([
@@ -16,22 +19,24 @@
     </header>
 
     {{-- 2. Informasi produk sebagai konteks percakapan --}}
-    @if ($listing)
+    @if ($product)
         <div class="border-b border-line bg-surface-sunken px-5 py-3">
             <div class="flex items-center gap-3 rounded-lg border border-line bg-white p-3">
-                @if ($listing->image_path)
-                    <img src="{{ route('catalog.image', $listing) }}" alt="" class="h-12 w-12 shrink-0 rounded object-cover">
+                @if ($ownsProduct && $product->coverImage)
+                    <img src="{{ route('products.images.show', [$product, $product->coverImage]) }}" alt="" class="h-12 w-12 shrink-0 rounded object-cover">
                 @else
                     <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded bg-surface-sunken text-ink-subtle"><x-icon name="box" class="h-5 w-5" /></span>
                 @endif
                 <div class="min-w-0 flex-1">
-                    <p class="truncate text-sm font-bold text-ink">{{ $listing->name }}</p>
+                    <p class="truncate text-sm font-bold text-ink">{{ $product->name }}</p>
                     <p class="truncate text-xs text-ink-subtle">
-                        {{ $listing->price !== null ? 'USD '.number_format($listing->price, 2).' / '.$listing->unit : 'Price on request' }}
-                        @if ($listing->hs_code) &middot; HS {{ $listing->hs_code }} @endif
+                        {{ $product->priceLabel() }}
+                        @if ($product->hs_code) &middot; HS {{ $product->hsLabel() }} @endif
                     </p>
                 </div>
-                <a href="{{ route('catalog.show', $listing) }}" class="shrink-0 rounded-lg border border-line-strong px-3 py-1.5 text-xs font-semibold hover:bg-surface-sunken">View Product</a>
+                @if ($ownsProduct)
+                    <a href="{{ route('products.show', $product) }}" class="shrink-0 rounded-lg border border-line-strong px-3 py-1.5 text-xs font-semibold hover:bg-surface-sunken">View Product</a>
+                @endif
             </div>
         </div>
     @endif

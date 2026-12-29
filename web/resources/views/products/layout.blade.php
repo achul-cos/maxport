@@ -1,16 +1,16 @@
 <x-app-layout>
     <x-slot:title>
-        {{ trim($__env->yieldContent('page_title', 'Product Identification')) }}
+        {{ trim($__env->yieldContent('page_title', 'Add Product')) }}
     </x-slot:title>
 
     <x-slot:header>
         <div class="mx-auto max-w-5xl">
             <h1 class="text-xl font-extrabold tracking-tight text-ink">
-                @yield('page_title', 'Product Identification')
+                @yield('page_title', 'Add Product')
             </h1>
 
             <p class="mt-1 text-sm text-ink-muted">
-                @yield('subtitle', 'Export product identification')
+                @yield('subtitle', '')
             </p>
         </div>
     </x-slot:header>
@@ -20,18 +20,12 @@
     @endphp
 
     <div class="product-flow">
-        @unless(request()->routeIs('history.index'))
-            <nav
-                class="stepper"
-                aria-label="Product identification steps"
-            >
+        <nav class="stepper" aria-label="Steps to add a product">
                 @foreach([
-                    'Select Product',
-                    'Technical Specifications',
-                    'Exporter Information',
-                    'Export Details',
-                    'HS Classification',
-                    'Results'
+                    'Category & Type',
+                    'Product Information',
+                    'Product Description',
+                    'Product Images',
                 ] as $i => $label)
                     @php
                         $n = $i + 1;
@@ -48,14 +42,7 @@
                         <div>{{ $label }}</div>
                     </div>
                 @endforeach
-            </nav>
-        @endunless
-
-        @if(session('success'))
-            <div class="success-msg" role="status">
-                {{ session('success') }}
-            </div>
-        @endif
+        </nav>
 
         @if($errors->any())
             <div class="error-msg" role="alert">
@@ -72,7 +59,7 @@
         @yield('content')
 
         <p class="footer-note">
-            MAXPORT provides preliminary product identification.
+            MAXPORT provides preliminary HS classification.
             HS Code candidates must be verified before use in official export documents.
         </p>
     </div>

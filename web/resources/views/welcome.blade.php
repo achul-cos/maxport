@@ -74,9 +74,9 @@
                         </h1>
 
                         <p class="mt-6 max-w-lg text-lg leading-relaxed text-ink-muted">
-                            Identify your product and review HS Code candidates,
-                            then prepare the information needed for export documents,
-                            all in one streamlined process.
+                            Manage your export products in one place,
+                            get HS Code candidates, and prepare export documents
+                            from the same product data.
                         </p>
 
                         <div class="mt-9 flex flex-wrap gap-3">
@@ -84,7 +84,7 @@
                                 href="{{ route('products.create') }}"
                                 class="btn-primary !px-7 py-3!"
                             >
-                                Start Product Identification
+                                Add Your First Product
 
                                 <x-icon
                                     name="arrow-right"
@@ -211,20 +211,20 @@
                     <ol class="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
                         @foreach([
                             [
-                                'Product Identification',
+                                'Choose Category & Type',
                                 'Select the category and type of product you want to export.'
                             ],
                             [
-                                'Technical Specifications',
-                                'Provide the technical details needed for HS classification.'
+                                'Enter Product Information',
+                                'Add technical specifications, quantity, price, and packaging.'
                             ],
                             [
-                                'HS Classification',
-                                'The system checks your specifications against available classification rules.'
+                                'Complete the Description',
+                                'Describe your product and add a photo.'
                             ],
                             [
-                                'Results & Export Information',
-                                'Review the HS Code candidate and save your export information.'
+                                'Review & Prepare Documents',
+                                'See the HS Code candidate on the product page, then prepare export documents.'
                             ],
                         ] as $index => [$stepTitle, $stepText])
                             <li class="card p-6 text-center">
@@ -370,7 +370,7 @@
                     href="{{ route('products.create') }}"
                     class="btn-primary mt-9 !px-7 py-3!"
                 >
-                    Start Product Identification
+                    Add Your First Product
                 </a>
             </section>
         </main>

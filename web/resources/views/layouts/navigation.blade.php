@@ -1,9 +1,3 @@
-@php
-    $items = collect(config('maxport.nav'))
-        ->filter(fn ($item) => in_array(Auth::user()->role, $item['roles'] ?? ['exporter'], true));
-    $unread = Auth::user()->unreadMessagesCount();
-@endphp
-
 <header x-data="{ mobileMenu: false }" class="sticky top-0 z-40 border-b border-line bg-surface">
     <div class="flex h-16 items-center gap-3 px-4 sm:px-6">
         {{-- Brand only on small screens; on large screens it lives in the sidebar. --}}
@@ -11,15 +5,18 @@
             <x-application-logo :show-text="false" size="sm" />
         </a>
 
-        {{-- Search --}}
-        <label class="relative hidden max-w-md flex-1 sm:block">
-            <span class="sr-only">Search</span>
+        {{-- Search: eksportir mencari di produknya. --}}
+        @if (Auth::user()->isExporter())
+        <form method="GET" action="{{ route('products.index') }}"
+              class="relative hidden max-w-md flex-1 sm:block" role="search">
             <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-ink-subtle">
                 <x-icon name="search" class="h-4 w-4" />
             </span>
-            <input type="search" placeholder="Search products, HS codes..."
+            <input type="search" name="q" value="{{ request()->routeIs('products.index') ? request('q') : '' }}"
+                   placeholder="Search products, HS codes..." aria-label="Search products"
                    class="w-full rounded-full border border-line bg-surface-sunken py-2.5 pl-11 pr-4 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-200">
-        </label>
+        </form>
+        @endif
 
         <div class="ms-auto flex items-center gap-1 sm:gap-2">
             <x-dropdown align="right" width="48">
@@ -61,18 +58,7 @@
     {{-- Mobile navigation --}}
     <div x-show="mobileMenu" x-cloak class="border-t border-line bg-surface px-4 py-4 lg:hidden">
         <nav class="space-y-1" aria-label="Mobile navigation">
-            @foreach ($items as $item)
-                <x-side-link
-                    :href="$item['route'] ? route($item['route']) : '#'"
-                    :active="request()->routeIs($item['pattern'])"
-                    :disabled="! $item['route']"
-                    :icon="$item['icon']">
-                    {{ $item['label'] }}
-                @if ($item['route'] === 'messages.index')
-                    <span data-unread-badge @class(['ms-1 rounded-full bg-brand-600 px-2 text-xs font-bold text-white', 'hidden' => ! $unread])>{{ $unread }}</span>
-                @endif
-                </x-side-link>
-            @endforeach
+            @include('layouts.nav-items')
 
             <form method="POST" action="{{ route('logout') }}" class="pt-2">
                 @csrf

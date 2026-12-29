@@ -2,7 +2,7 @@
 
 namespace App\Services\Products;
 
-use App\Models\ProductExportCase;
+use App\Models\Product;
 use App\Models\ProductCatalogItem;
 
 class ProductTechnicalEligibility
@@ -13,9 +13,9 @@ class ProductTechnicalEligibility
     ) {
     }
 
-    public function assess(ProductExportCase $exportCase): array
+    public function assess(Product $exportCase): array
     {
-        if ($exportCase->product?->slug === 'usb-c-cable') {
+        if ($exportCase->type?->slug === 'usb-c-cable') {
             return $this->usbC->classify($exportCase);
         }
 

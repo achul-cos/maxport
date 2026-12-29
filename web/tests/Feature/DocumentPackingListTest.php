@@ -24,7 +24,7 @@ class DocumentPackingListTest extends DocumentTestCase
         ], $overrides);
     }
 
-    private function createDoc(?\App\Models\ProductExportCase $case = null, array $input = []): ExportDocument
+    private function createDoc(?\App\Models\Product $case = null, array $input = []): ExportDocument
     {
         $case ??= $this->makeCase();
         $this->actingAs($this->user)
@@ -51,7 +51,6 @@ class DocumentPackingListTest extends DocumentTestCase
         $this->actingAs($this->user)->get(route('documents.create', [$case->id, 'packing_list']))
             ->assertOk()
             ->assertSee('CV Batam Sejahtera')
-            ->assertSee('Marina Trading Pte Ltd')
             ->assertSee('value="250"', false)
             ->assertSee('value="280"', false)
             ->assertSee('Auto-filled')
@@ -62,7 +61,7 @@ class DocumentPackingListTest extends DocumentTestCase
     {
         $case = $this->makeCase();
         ExportDocument::create([
-            'user_id' => $this->user->id, 'product_export_case_id' => $case->id, 'document_type' => 'commercial_invoice',
+            'user_id' => $this->user->id, 'product_id' => $case->id, 'document_type' => 'commercial_invoice',
             'document_number' => 'INV-ALREADY-42', 'status' => 'generated', 'data' => ['x' => 1], 'source_snapshot' => ['y' => 2],
         ]);
 
@@ -199,7 +198,7 @@ class DocumentPackingListTest extends DocumentTestCase
     public function test_editing_regenerates_the_file_and_leaves_identification_data_untouched(): void
     {
         $case = $this->makeCase();
-        $before = $case->fresh()->only(['exporter_information', 'shipment_information', 'classification_result']);
+        $before = $case->fresh()->only(['name', 'quantity', 'gross_weight_kg', 'classification_result']);
         $document = $this->createDoc($case);
 
         $this->actingAs($this->user)
@@ -210,7 +209,7 @@ class DocumentPackingListTest extends DocumentTestCase
         $this->assertSame(2, $document->revision);
         $this->assertSame('generated', $document->status);
         $this->assertStringContainsString('20 Carton', $this->docxXml($document));
-        $this->assertSame($before, $case->fresh()->only(['exporter_information', 'shipment_information', 'classification_result']));
+        $this->assertSame($before, $case->fresh()->only(['name', 'quantity', 'gross_weight_kg', 'classification_result']));
     }
 
     public function test_invoice_and_packing_list_of_the_same_product_do_not_interfere(): void

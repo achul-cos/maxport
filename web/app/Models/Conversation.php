@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Conversation extends Model
 {
-    protected $fillable = ['buyer_id', 'exporter_id', 'listing_id', 'last_message_at'];
+    protected $fillable = ['buyer_id', 'exporter_id', 'product_id', 'last_message_at'];
 
     protected function casts(): array
     {
@@ -27,9 +27,9 @@ class Conversation extends Model
         return $this->belongsTo(User::class, 'exporter_id');
     }
 
-    public function listing(): BelongsTo
+    public function product(): BelongsTo
     {
-        return $this->belongsTo(Listing::class);
+        return $this->belongsTo(Product::class);
     }
 
     public function messages(): HasMany

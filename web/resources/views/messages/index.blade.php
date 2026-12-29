@@ -1,7 +1,9 @@
 <x-app-layout>
     <x-slot:title>Messages</x-slot:title>
+    <x-slot:flush>true</x-slot:flush>
 
-    <div class="card flex h-[75vh] min-h-[28rem] overflow-hidden"
+    {{-- Tinggi = layar dikurangi header (4rem + garis 1px). --}}
+    <div class="flex h-[calc(100dvh-4rem-1px)] min-h-[28rem] overflow-hidden bg-surface-raised"
          x-data="conversationList({ items: {{ Js::from($items) }}, activeId: {{ $conversation?->id ?? 'null' }}, listUrl: '{{ route('messages.index') }}' })"
          @conversation-activity.window="onActivity($event.detail)">
 
@@ -37,7 +39,7 @@
                 </template>
 
                 <p x-show="! filtered.length" x-cloak class="px-4 py-8 text-center text-sm text-ink-subtle"
-                   x-text="query ? 'No conversation found.' : '{{ auth()->user()->isBuyer() ? 'Open a product in the catalog and tap Contact Exporter.' : 'Messages from buyers will appear here.' }}'"></p>
+                   x-text="query ? 'No conversation found.' : '{{ auth()->user()->isBuyer() ? 'Tap + New to message an exporter.' : 'Messages from buyers will appear here.' }}'"></p>
             </div>
         </aside>
 

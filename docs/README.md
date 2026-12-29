@@ -24,7 +24,7 @@ Isi kredensial lokal dan simpan hasil pembuatan kunci sebagai `APP_KEY` di file 
 
 Laravel tersedia di `http://localhost:8080`. Service `setup` menyiapkan bucket RustFS, menjalankan migrasi, dan mengisi data referensi HS.
 
-Untuk menjalankan PHP langsung, atur `APP_KEY` dan pengaturan koneksi PostgreSQL sebagai variabel environment proses, lalu jalankan `composer setup` dari `web/`. Untuk menjalankan OCR saja, gunakan `docker compose --env-file .env.example up -d --build ai` dari root. Untuk pengembangan langsung dari `ai/`, pasang `requirements.txt` dan Tesseract beserta data bahasa Inggris dan Indonesia, lalu jalankan `uvicorn app.main:app --reload`.
+Untuk menjalankan PHP langsung, aktifkan ekstensi `gd` (dengan WebP) dan `exif` untuk gambar produk, atur `APP_KEY` dan pengaturan koneksi PostgreSQL sebagai variabel environment proses, lalu jalankan `composer setup` dari `web/`. Untuk menjalankan OCR saja, gunakan `docker compose --env-file .env.example up -d --build ai` dari root. Untuk pengembangan langsung dari `ai/`, pasang `requirements.txt` dan Tesseract beserta data bahasa Inggris dan Indonesia, lalu jalankan `uvicorn app.main:app --reload`.
 
 ## Integrasi berkelanjutan
 

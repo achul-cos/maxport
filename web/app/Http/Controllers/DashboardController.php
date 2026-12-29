@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\ProductExportCase;
+use App\Models\ExportDocument;
+use App\Models\Product;
+use App\Services\Documents\DocumentDefinitions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -11,91 +13,30 @@ class DashboardController extends Controller
 {
     public function __invoke(Request $request): View|RedirectResponse
     {
-        // Dashboard berisi statistik ekspor; buyer diarahkan ke katalog.
-        if ($request->user()->isBuyer()) {
-            return redirect()->route('catalog.index');
+        $user = $request->user();
+
+        // Dashboard berisi produk eksportir; buyer diarahkan ke pesan.
+        if ($user->isBuyer()) {
+            return redirect()->route('messages.index');
         }
 
-        $query = ProductExportCase::query()
-            ->where('user_id', $request->user()->id);
-
-        $latestCases = (clone $query)
-            ->with('product.category')
-            ->latest('updated_at')
-            ->limit(5)
-            ->get();
+        $products = fn () => $user->products();
 
         return view('dashboard', [
             'stats' => [
-                'total' => (clone $query)->count(),
-
-                'pending' => (clone $query)
-                    ->where('status', '!=', 'completed')
-                    ->count(),
-
-                'approved' => (clone $query)
-                    ->where('status', 'completed')
-                    ->whereIn(
-                        'classification_result->status',
-                        [
-                            'candidate_found',
-                            'candidate_unverified',
-                        ]
-                    )
-                    ->count(),
+                'total' => $products()->count(),
+                'classified' => $products()->where('status', Product::COMPLETED)->whereNotNull('hs_code')->count(),
+                'documents' => ExportDocument::where('user_id', $user->id)->where('status', 'generated')->count(),
             ],
-
-            'activities' => $latestCases->map(
-                function (ProductExportCase $case) {
-                    $status = $case->classification_result['status']
-                        ?? null;
-
-                    return [
-                        'case' => $case,
-
-                        'name' => $case->product_name
-                            ?: $case->product?->name
-                            ?: 'Product',
-
-                        'category' => $case->product?->category?->name
-                            ?: 'Uncategorized',
-
-                        'date' => $case->updated_at->format('d M Y'),
-
-                        'status' => match (true) {
-                            $case->status !== 'completed'
-                                => 'Draft',
-
-                            $status === 'candidate_found'
-                                => 'HS Candidate Found',
-
-                            $status === 'candidate_unverified'
-                                => 'HS Candidate - Pending Verification',
-
-                            default
-                                => 'HS Review Required',
-                        },
-
-                        'tone' => match (true) {
-                            $case->status !== 'completed'
-                                => 'warning',
-
-                            $status === 'candidate_found'
-                                => 'success',
-
-                            $status === 'candidate_unverified'
-                                => 'warning',
-
-                            default
-                                => 'danger',
-                        },
-
-                        'url' => $case->status === 'completed'
-                            ? route('products.result', $case->id)
-                            : route('products.show', $case->id),
-                    ];
-                }
-            ),
+            'recentProducts' => $products()->with(['type.category', 'coverImage'])->latest('updated_at')->limit(6)->get(),
+            'drafts' => $products()->where('status', Product::DRAFT)->latest('updated_at')->limit(3)->get(),
+            'reviews' => $products()->needsHsReview()->latest('updated_at')->limit(3)->get(),
+            'profileComplete' => (bool) $user->exporterProfile?->isComplete(),
+            'categories' => $products()->with('type.category')->get(['id', 'product_type_id'])
+                ->countBy(fn (Product $product) => $product->type?->category?->name ?? 'Uncategorized')
+                ->sortDesc(),
+            'documents' => ExportDocument::with('product')->where('user_id', $user->id)->latest('updated_at')->limit(4)->get(),
+            'documentTypes' => DocumentDefinitions::all(),
         ]);
     }
 }

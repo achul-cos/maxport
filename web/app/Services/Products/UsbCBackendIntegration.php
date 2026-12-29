@@ -2,7 +2,7 @@
 
 namespace App\Services\Products;
 
-use App\Models\ProductExportCase;
+use App\Models\Product;
 use App\Services\Compliance\RuleBasedComplianceEngine;
 use App\Services\Compliance\UsbCHsDataset;
 use App\Services\Compliance\TriggerEvaluator;
@@ -19,9 +19,9 @@ class UsbCBackendIntegration
     ) {
     }
 
-    public function supports(ProductExportCase $case): bool
+    public function supports(Product $case): bool
     {
-        return $case->product?->slug === 'usb-c-cable';
+        return $case->type?->slug === 'usb-c-cable';
     }
 
     public function questions(): array
@@ -219,7 +219,7 @@ class UsbCBackendIntegration
         )->validate();
     }
 
-    public function classify(ProductExportCase $case): array
+    public function classify(Product $case): array
     {
         if (!$this->supports($case)) {
             throw new \LogicException(
@@ -299,7 +299,7 @@ class UsbCBackendIntegration
 
             'heading_candidate' =>
                 $suggestion['heading']
-                ?? $case->product->heading_hint,
+                ?? $case->type->heading_hint,
 
             'subheading_candidate' =>
                 $suggestion['subheading'] ?? null,

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ExportDocument;
-use App\Models\ProductExportCase;
+use App\Models\Product;
 use App\Services\Documents\DocumentDefinitions;
 use App\Services\Documents\DocumentGenerator;
 use App\Services\Documents\DocumentNumber;
@@ -18,8 +18,8 @@ use RuntimeException;
 
 /**
  * Export Documents module (Generate Document).
- * Reads identification results ONLY through ExportDocumentPayload and
- * never writes to product_export_cases.
+ * Reads product and exporter data ONLY through ExportDocumentPayload and
+ * never writes to products.
  *
  * Save actions on the form (field "action"):
  *   draft    -> save what is typed (nothing mandatory), stay on the editor
@@ -37,17 +37,17 @@ class DocumentController extends Controller
     ) {
     }
 
-    /** Export Document Center: pick an identified product + history of documents. */
+    /** Export Document Center: pick a product + history of documents. */
     public function index(Request $request)
     {
         $userId = $request->user()->id;
 
         return view('documents.index', [
-            'cases' => ProductExportCase::where('user_id', $userId)
+            'products' => Product::where('user_id', $userId)
                 ->where('status', 'completed')
-                ->latest('classified_at')
+                ->latest('updated_at')
                 ->get(),
-            'documents' => ExportDocument::with('exportCase')
+            'documents' => ExportDocument::with('product')
                 ->where('user_id', $userId)
                 ->latest()
                 ->get(),
@@ -56,13 +56,13 @@ class DocumentController extends Controller
     }
 
     /** Document Center of ONE product: summary, progress and the document checklist. */
-    public function types(Request $request, string $caseId)
+    public function types(Request $request, string $productId)
     {
-        $case = $this->findCase($request, $caseId);
-        $payload = $this->payloads->forUser($request->user()->id, $caseId);
+        $product = $this->findProduct($request, $productId);
+        $payload = $this->payloads->forUser($request->user()->id, $productId);
 
         $documents = ExportDocument::where('user_id', $request->user()->id)
-            ->where('product_export_case_id', $caseId)
+            ->where('product_id', $productId)
             ->latest()
             ->get()
             ->groupBy('document_type');
@@ -74,7 +74,8 @@ class DocumentController extends Controller
         )->count();
 
         return view('documents.types', [
-            'exportCase' => $case,
+            'product' => $product,
+            'profileComplete' => (bool) $request->user()->exporterProfile?->isComplete(),
             'payload' => $payload,
             'hsUnverified' => $this->prefiller->hsIsUnverified($payload),
             'types' => $types,
@@ -90,40 +91,40 @@ class DocumentController extends Controller
         ]);
     }
 
-    /** Editor for a NEW document, pre-filled from the identification data. */
-    public function create(Request $request, string $caseId, string $type)
+    /** Editor for a NEW document, pre-filled from the product and exporter profile. */
+    public function create(Request $request, string $productId, string $type)
     {
-        $case = $this->findCase($request, $caseId);
+        $product = $this->findProduct($request, $productId);
         abort_unless(DocumentDefinitions::available($type), 404);
 
-        $payload = $this->payloads->forUser($request->user()->id, $caseId);
-        $values = $this->prefiller->forType($type, $payload, $this->referenceInvoiceNumber($request, $caseId));
+        $payload = $this->payloads->forUser($request->user()->id, $productId);
+        $values = $this->prefiller->forType($type, $payload, $this->referenceInvoiceNumber($request, $productId));
 
-        return $this->editorView($type, $case->product_name, $values, [
+        return $this->editorView($type, $product->name, $values, [
             'autofilled' => $this->prefiller->autofilledKeys($values),
             'hsUnverified' => $this->prefiller->hsIsUnverified($payload),
-            'action' => route('documents.store', [$caseId, $type]),
+            'action' => route('documents.store', [$productId, $type]),
             'method' => 'POST',
             'title' => 'Create '.DocumentDefinitions::get($type)['label'],
             'document' => null,
         ]);
     }
 
-    public function store(Request $request, string $caseId, string $type)
+    public function store(Request $request, string $productId, string $type)
     {
-        $this->findCase($request, $caseId);
+        $this->findProduct($request, $productId);
         abort_unless(DocumentDefinitions::available($type), 404);
 
         $action = $this->action($request);
         $data = $this->validated($request, $type, $action !== 'generate');
 
-        $payload = $this->payloads->forUser($request->user()->id, $caseId);
-        $values = $this->prefiller->forType($type, $payload, $this->referenceInvoiceNumber($request, $caseId));
+        $payload = $this->payloads->forUser($request->user()->id, $productId);
+        $values = $this->prefiller->forType($type, $payload, $this->referenceInvoiceNumber($request, $productId));
         $definition = DocumentDefinitions::get($type);
 
         $document = ExportDocument::create([
             'user_id' => $request->user()->id,
-            'product_export_case_id' => $caseId,
+            'product_id' => $productId,
             'document_type' => $type,
             'document_number' => $data[$definition['number_field']] ?? null,
             'document_date' => $data[$definition['date_field']] ?? null,
@@ -158,7 +159,7 @@ class DocumentController extends Controller
     {
         $document = $this->findDocument($request, $documentId);
 
-        return $this->editorView($document->document_type, $document->exportCase->product_name ?? '', $document->data, [
+        return $this->editorView($document->document_type, $document->product->name ?? '', $document->data, [
             'autofilled' => $document->source_snapshot['document_meta']['autofilled'] ?? [],
             'hsUnverified' => $this->prefiller->hsIsUnverified($document->source_snapshot ?? []),
             'action' => route('documents.update', $document->id),
@@ -175,7 +176,7 @@ class DocumentController extends Controller
         $data = $this->validated($request, $document->document_type, $action !== 'generate');
         $definition = DocumentDefinitions::get($document->document_type);
 
-        // Only this document's own data changes. product_export_cases is untouched.
+        // Only this document's own data changes. The product is untouched.
         $document->update([
             'data' => $data,
             'document_number' => $data[$definition['number_field']] ?? null,
@@ -338,10 +339,10 @@ class DocumentController extends Controller
     }
 
     /** Number of the latest Commercial Invoice made for the same product (used by the Packing List). */
-    private function referenceInvoiceNumber(Request $request, string $caseId): ?string
+    private function referenceInvoiceNumber(Request $request, string $productId): ?string
     {
         $invoice = ExportDocument::where('user_id', $request->user()->id)
-            ->where('product_export_case_id', $caseId)
+            ->where('product_id', $productId)
             ->where('document_type', DocumentDefinitions::COMMERCIAL_INVOICE)
             ->latest()
             ->first();
@@ -380,17 +381,17 @@ class DocumentController extends Controller
         };
     }
 
-    /** Only the owner's COMPLETED identification can be used. Others get 404 (same as Maya's module). */
-    private function findCase(Request $request, string $caseId): ProductExportCase
+    /** Only the owner's COMPLETED products can be used. Others get 404. */
+    private function findProduct(Request $request, string $productId): Product
     {
-        return ProductExportCase::where('user_id', $request->user()->id)
+        return Product::where('user_id', $request->user()->id)
             ->where('status', 'completed')
-            ->findOrFail($caseId);
+            ->findOrFail($productId);
     }
 
     private function findDocument(Request $request, string $documentId): ExportDocument
     {
-        return ExportDocument::with('exportCase')
+        return ExportDocument::with('product')
             ->where('user_id', $request->user()->id)
             ->findOrFail($documentId);
     }

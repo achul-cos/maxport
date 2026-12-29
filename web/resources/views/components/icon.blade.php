@@ -30,6 +30,8 @@
         'arrow-right' => '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
         'trending-up' => '<path d="m3.5 16.5 5.5-5.5 3.5 3.5 6-6"/><path d="M14 8.5h4.5V13"/>',
         'chevron-down' => '<path d="m6 9.5 6 6 6-6"/>',
+        'trash' => '<path d="M4 7h16M10 11v5.5M14 11v5.5"/><path d="M6 7l.8 11.2a2 2 0 0 0 2 1.8h6.4a2 2 0 0 0 2-1.8L18 7"/><path d="M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2"/>',
+        'image' => '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17.5 4.8-4.3 3.2 2.8 3.6-3.6 4.6 4.4"/>',
         'check' => '<path d="M4.5 12.5 9 17l10.5-10.5"/>',
     ];
 @endphp

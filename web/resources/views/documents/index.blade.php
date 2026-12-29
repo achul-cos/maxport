@@ -6,16 +6,16 @@
 
 @section('content')
 <div class="card">
-    <h2>Select an identified product</h2>
+    <h2>Select a product</h2>
 
-    @if($cases->isEmpty())
+    @if($products->isEmpty())
         <div class="warning">
-            You do not have any identified product yet. Complete a Product Identification first, then come back here.
+            You do not have any completed products yet. Add a product first, then come back here.
         </div>
 
         <div class="actions">
             <span></span>
-            <a class="btn btn-primary" href="{{ route('products.create') }}">Go to Product Identification</a>
+            <a class="btn btn-primary" href="{{ route('products.create') }}">Add Product</a>
         </div>
     @else
         <div class="table-wrap">
@@ -24,27 +24,23 @@
                     <tr>
                         <th>Product</th>
                         <th>HS Code</th>
-                        <th>Identified</th>
+                        <th>Updated</th>
                         <th></th>
                     </tr>
                 </thead>
                 <tbody>
-                @foreach($cases as $case)
-                    @php
-                        $hs = $case->classification_result['hs_code_8'] ?? ($case->classification_result['hs_code_8_candidate'] ?? null);
-                        $verified = ! empty($case->classification_result['hs_code_8']) && ! ($case->classification_result['review_required'] ?? true);
-                    @endphp
+                @foreach($products as $product)
                     <tr>
-                        <td>{{ $case->product_name }}</td>
+                        <td>{{ $product->name }}</td>
                         <td>
-                            {{ $hs ?? '-' }}
-                            @if($hs && ! $verified)
+                            {{ $product->hsLabel() ?? '-' }}
+                            @if($product->hs_code && ! $product->hsVerified())
                                 <span class="chip chip-warn">Needs verification</span>
                             @endif
                         </td>
-                        <td>{{ optional($case->classified_at)->format('d M Y') }}</td>
+                        <td>{{ $product->updated_at->format('d M Y') }}</td>
                         <td>
-                            <a class="btn btn-primary" href="{{ route('documents.types', $case->id) }}">Open</a>
+                            <a class="btn btn-primary" href="{{ route('documents.types', $product->id) }}">Open</a>
                         </td>
                     </tr>
                 @endforeach
@@ -77,7 +73,7 @@
                     <tr>
                         <td>{{ $doc->document_number ?: '(no number yet)' }}</td>
                         <td>{{ $types[$doc->document_type]['label'] ?? $doc->document_type }}</td>
-                        <td>{{ $doc->exportCase->product_name ?? '-' }}</td>
+                        <td>{{ $doc->product->name ?? '-' }}</td>
                         <td>
                             <span class="chip {{ $doc->status === 'generated' ? 'chip-ok' : ($doc->status === 'failed' ? 'chip-warn' : 'chip-info') }}">{{ ucfirst($doc->status) }}</span>
                         </td>

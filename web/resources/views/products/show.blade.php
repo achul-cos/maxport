@@ -1,332 +1,156 @@
-@extends('products.layout')
-
-@section('step', '2')
-@section('page_title', 'Technical Specifications')
-@section('subtitle', 'Enter the actual technical specifications of your product.')
-
-@section('content')
 @php
-    $feedback = session('classification_feedback');
-
-    if (!$feedback && $exportCase->status === 'draft') {
-        $r = $exportCase->classification_result ?? [];
-
-        if (
-            $r &&
-            !in_array(
-                $r['status'] ?? '',
-                ['candidate_found', 'candidate_unverified'],
-                true
-            )
-        ) {
-            $feedback = app(
-                \App\Services\Products\ProductTechnicalEligibility::class
-            )->feedback($r);
-        }
-    }
+    [$statusLabel, $statusTone] = $product->statusBadge();
+    $result = $product->classification_result ?? [];
+    $types = \App\Services\Documents\DocumentDefinitions::all();
+    $weight = fn ($value) => $value === null ? null : rtrim(rtrim(number_format($value, 3), '0'), '.').' kg';
+    $size = $product->length_cm ? "{$product->length_cm} × {$product->width_cm} × {$product->height_cm} cm" : null;
+    $details = [
+        'Category' => $product->type?->category?->name,
+        'Product type' => $product->type?->name,
+        'Export quantity' => $product->quantity === null ? null : number_format($product->quantity).' '.$product->unit,
+        'Unit price' => $product->priceLabel(),
+        'Minimum order' => $product->moq === null ? null : number_format($product->moq).' '.$product->unit,
+        'Net weight' => $weight($product->net_weight_kg),
+        'Gross weight' => $weight($product->gross_weight_kg),
+        'Packaging' => \App\Models\Product::PACKAGING[$product->packaging_type] ?? $product->packaging_type,
+        'Package size' => $size,
+    ];
 @endphp
 
-<div class="card" style="max-width:850px;margin:auto">
-    <h2>{{ $exportCase->product->name }}</h2>
+<x-app-layout>
+    <x-slot:title>{{ $product->name }}</x-slot:title>
 
-    @if($feedback)
-        <div class="warning" role="alert">
-            <b>
-                {{ $feedback['title'] ?? 'The specifications require further review.' }}
-            </b>
+    <nav class="text-xs text-ink-subtle" aria-label="Breadcrumb">
+        <a href="{{ route('products.index') }}" class="hover:text-brand-600">My Products</a>
+        <span class="mx-1">&gt;</span>
+        <span>{{ $product->name }}</span>
+    </nav>
 
-            @if(!empty($feedback['fields']))
-                <p style="margin-top:7px">
-                    Please review:
-                    {{ implode(', ', $feedback['fields']) }}
-                </p>
+    <x-flash />
+
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="flex min-w-0 items-center gap-4">
+            <x-product-thumb :product="$product" class="!h-16 !w-16" />
+            <div class="min-w-0">
+                <h1 class="break-words text-2xl font-extrabold text-ink">{{ $product->name }}</h1>
+                <div class="mt-1.5 flex flex-wrap gap-2">
+                    <x-badge :tone="$statusTone">{{ $statusLabel }}</x-badge>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+            @if ($product->isCompleted())
+                <a href="{{ route('documents.types', $product) }}" class="btn-primary">Prepare Documents</a>
+            @else
+                <a href="{{ $product->resumeUrl() }}" class="btn-primary">Continue Editing</a>
             @endif
         </div>
-    @endif
+    </div>
 
-    <form
-        method="POST"
-        action="{{ route('products.technical.save', $exportCase->id) }}"
-        id="product-tech-form"
-    >
-        @csrf
+    <div class="grid items-start gap-6 lg:grid-cols-3">
+        <div class="space-y-6 lg:col-span-2">
+            <x-card title="Product Information">
+                <x-slot:actions><a href="{{ route('products.information', $product) }}" class="font-semibold text-brand-600">Edit</a></x-slot:actions>
+                <dl class="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+                    @foreach ($details as $label => $value)
+                        <div>
+                            <dt class="text-xs text-ink-subtle">{{ $label }}</dt>
+                            <dd class="mt-0.5 font-semibold text-ink">{{ $value ?? '—' }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
 
-        <div class="fields">
-            <div class="field field-full">
-                <label for="product_name">
-                    Product Name
-                    <span class="required">*</span>
-                </label>
-
-                <input
-                    id="product_name"
-                    name="product_name"
-                    required
-                    maxlength="255"
-                    value="{{ old('product_name', $exportCase->product_name) }}"
-                >
-            </div>
-
-            <div class="field field-full">
-                <label for="product_description">
-                    Product Description
-                    <span class="required">*</span>
-                </label>
-
-                <textarea
-                    id="product_description"
-                    name="product_description"
-                    required
-                    maxlength="3000"
-                >{{ old('product_description', $exportCase->product_description) }}</textarea>
-            </div>
-
-            @foreach($questions as $q)
-                @php
-                    $key = $q['key'];
-                    $type = $q['type'];
-
-                    $previous = old(
-                        'technical.' . $key,
-                        ($exportCase->technical_answers ?? [])[$key] ?? ''
-                    );
-
-                    $detail = old(
-                        'technical.' . $key . '_detail',
-                        ($exportCase->technical_answers ?? [])[$key . '_detail'] ?? ''
-                    );
-
-                    $options = $q['options'] ?? [];
-
-                    if (!array_is_list($options)) {
-                        $options = array_map(
-                            fn ($value, $label) => [
-                                'value' => $label,
-                                'label' => $value,
-                            ],
-                            array_values($options),
-                            array_keys($options)
-                        );
-                    }
-
-                    $fixed = !$isUsbC
-                        && in_array($type, ['enum', 'select'])
-                        && count($options) === 1;
-                @endphp
-
-                @if($fixed)
-                    <input
-                        type="hidden"
-                        name="technical[{{ $key }}]"
-                        value="{{ $options[0]['value'] }}"
-                        data-technical-key="{{ $key }}"
-                    >
-                @else
-                    <div
-                        class="field field-full"
-                        data-question="{{ $key }}"
-                        data-depends-on="{{ $q['depends_on'] ?? '' }}"
-                        data-depends-value="{{ $q['depends_value'] ?? '' }}"
-                    >
-                        <label for="q_{{ $key }}">
-                            {{ $q['label'] }}
-
-                            @if($q['required'] ?? true)
-                                <span class="required">*</span>
-                            @endif
-                        </label>
-
-                        @if(in_array($type, ['enum', 'select']))
-                            <select
-                                id="q_{{ $key }}"
-                                name="technical[{{ $key }}]"
-                                data-technical-key="{{ $key }}"
-                                data-base-required="{{ ($q['required'] ?? true) ? '1' : '0' }}"
-                                @if($q['required'] ?? true) required @endif
-                            >
-                                <option value="">
-                                    Select an answer
-                                </option>
-
-                                @foreach($options as $option)
-                                    <option
-                                        value="{{ $option['value'] }}"
-                                        @selected((string) $previous === (string) $option['value'])
-                                    >
-                                        {{ $option['label'] }}
-                                    </option>
-                                @endforeach
-                            </select>
-
-                        @elseif(in_array($type, ['boolean', 'boolean_plus_text']))
-                            <select
-                                id="q_{{ $key }}"
-                                name="technical[{{ $key }}]"
-                                data-technical-key="{{ $key }}"
-                                data-base-required="{{ ($q['required'] ?? true) ? '1' : '0' }}"
-                                @if($q['required'] ?? true) required @endif
-                            >
-                                <option value="">
-                                    Select an answer
-                                </option>
-
-                                <option
-                                    value="yes"
-                                    @selected($previous === 'yes')
-                                >
-                                    Yes
-                                </option>
-
-                                <option
-                                    value="no"
-                                    @selected($previous === 'no')
-                                >
-                                    No
-                                </option>
-                            </select>
-
-                            @if($type === 'boolean_plus_text')
-                                <textarea
-                                    name="technical[{{ $key }}_detail]"
-                                    data-detail-for="{{ $key }}"
-                                    style="margin-top:8px"
-                                    placeholder="Additional details"
-                                >{{ $detail }}</textarea>
-                            @endif
-
-                        @elseif(in_array($type, ['number', 'integer']))
-                            <input
-                                id="q_{{ $key }}"
-                                type="number"
-                                step="{{ $type === 'integer' ? '1' : 'any' }}"
-                                name="technical[{{ $key }}]"
-                                data-technical-key="{{ $key }}"
-                                data-base-required="{{ ($q['required'] ?? true) ? '1' : '0' }}"
-                                min="0.0001"
-                                max="{{ $q['max'] ?? 100000000 }}"
-                                @if($q['required'] ?? true) required @endif
-                                value="{{ $previous }}"
-                            >
-
-                            @if(!empty($q['unit']))
-                                <span class="small-meta">
-                                    Unit: {{ $q['unit'] }}
-                                </span>
-                            @endif
-                        @else
-                            <input
-                                id="q_{{ $key }}"
-                                name="technical[{{ $key }}]"
-                                data-technical-key="{{ $key }}"
-                                data-base-required="{{ ($q['required'] ?? true) ? '1' : '0' }}"
-                                @if($q['required'] ?? true) required @endif
-                                value="{{ $previous }}"
-                            >
-                        @endif
-                    </div>
+                @if ($specifications)
+                    <h3 class="mt-6 border-t border-line pt-5 text-sm font-bold text-ink">Technical specifications</h3>
+                    <dl class="mt-3 grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+                        @foreach ($specifications as $label => $value)
+                            <div>
+                                <dt class="text-xs text-ink-subtle">{{ $label }}</dt>
+                                <dd class="mt-0.5 font-semibold text-ink">{{ $value }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
                 @endif
-            @endforeach
+            </x-card>
+
+            <x-card title="Images">
+                <x-slot:actions><a href="{{ $product->readyForImages() ? route('products.images', $product) : $product->resumeUrl() }}" class="font-semibold text-brand-600">Edit</a></x-slot:actions>
+                @if ($product->images->isNotEmpty())
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        @foreach ($product->images as $image)
+                            <a href="{{ route('products.images.show', [$product, $image]) }}" target="_blank" class="block overflow-hidden rounded-lg border border-line">
+                                <img src="{{ route('products.images.show', [$product, $image]) }}" alt="{{ $product->name }}, image {{ $loop->iteration }}" loading="lazy" class="aspect-square w-full object-cover transition hover:scale-105">
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="text-sm text-ink-muted">No images yet.</p>
+                @endif
+            </x-card>
+
+            <x-card title="Description">
+                <x-slot:actions><a href="{{ route('products.description', $product) }}" class="font-semibold text-brand-600">Edit</a></x-slot:actions>
+                <p class="whitespace-pre-line text-sm leading-relaxed text-ink-muted">{{ $product->description ?: 'No description yet.' }}</p>
+            </x-card>
         </div>
 
-        <div class="actions">
-            <a
-                class="btn btn-secondary"
-                href="{{ route('products.create') }}"
-            >
-                ← Back
-            </a>
+        <div class="space-y-6">
+            <x-card title="HS Code">
+                @if ($product->hs_code)
+                    <p class="text-3xl font-extrabold tracking-tight text-brand-600">{{ $product->hsLabel() }}</p>
+                    @if (! empty($result['code_description']))
+                        <p class="mt-2 text-sm font-semibold text-ink">{{ $result['code_description'] }}</p>
+                    @endif
 
-            <button
-                class="btn btn-primary"
-                type="submit"
-            >
-                Check HS Code & Continue →
-            </button>
+                    @if ($product->hsVerified())
+                        <p class="mt-3 text-sm text-ink-muted">This HS Code has been reviewed.</p>
+                    @elseif ($result)
+                        <p class="mt-3 rounded-lg bg-warning-50 px-3 py-2 text-sm text-warning-700">HS Code candidate based on your specifications. Verify it with customs before official use.</p>
+                    @else
+                        <p class="mt-3 rounded-lg bg-warning-50 px-3 py-2 text-sm text-warning-700">Entered manually, not checked by MAXPORT. Choose a product type to get an HS Code candidate.</p>
+                        <a href="{{ route('products.type', $product) }}" class="mt-3 inline-block text-sm font-semibold text-brand-600">Choose product type</a>
+                    @endif
+
+                    @if (! empty($result['reference']['url']))
+                        <a href="{{ $result['reference']['url'] }}" target="_blank" rel="noopener noreferrer" class="mt-3 inline-block text-sm font-semibold text-brand-600">View classification reference</a>
+                    @endif
+                @elseif ($feedback)
+                    <p class="text-sm font-bold text-ink">{{ $feedback['title'] }}</p>
+                    @if ($feedback['fields'])
+                        <p class="mt-2 text-sm text-ink-muted">Please review: {{ implode(', ', $feedback['fields']) }}</p>
+                    @endif
+                    <a href="{{ route('products.information', $product) }}" class="btn-secondary mt-4 w-full">Review Specifications</a>
+                @else
+                    <p class="text-sm text-ink-muted">Complete the product information to get an HS Code candidate.</p>
+                    <a href="{{ $product->type ? route('products.information', $product) : route('products.type', $product) }}" class="btn-secondary mt-4 w-full">
+                        {{ $product->type ? 'Complete Information' : 'Choose Product Type' }}
+                    </a>
+                @endif
+            </x-card>
+
+            @if ($product->isCompleted())
+                <x-card title="Export Documents">
+                    @forelse ($documents as $document)
+                        <a href="{{ route('documents.show', $document->id) }}" class="flex items-center justify-between gap-3 border-b border-line py-2.5 text-sm first:pt-0 last:border-0 last:pb-0">
+                            <span class="min-w-0">
+                                <span class="block truncate font-semibold text-ink">{{ $types[$document->document_type]['label'] ?? $document->document_type }}</span>
+                                <span class="block truncate text-xs text-ink-subtle">{{ $document->document_number ?: 'No number yet' }}</span>
+                            </span>
+                            <x-badge :tone="$document->status === 'generated' ? 'success' : 'neutral'">{{ ucfirst($document->status) }}</x-badge>
+                        </a>
+                    @empty
+                        <p class="text-sm text-ink-muted">No documents yet. Buyer details and transaction terms are entered in each document.</p>
+                    @endforelse
+                </x-card>
+            @endif
+
+            @if ($documents->isEmpty())
+                <form method="POST" action="{{ route('products.destroy', $product) }}" onsubmit="return confirm('Delete this product? This cannot be undone.')">
+                    @csrf @method('DELETE')
+                    <button class="text-sm font-semibold text-danger-600 hover:underline">Delete product</button>
+                </form>
+            @endif
         </div>
-    </form>
-</div>
-
-@push('scripts')
-<script>
-(() => {
-    const form = document.getElementById('product-tech-form');
-
-    if (!form) return;
-
-    const get = key =>
-        form.querySelector(
-            '[data-technical-key="' + key + '"]'
-        )?.value || '';
-
-    function refresh() {
-        form.querySelectorAll('[data-question]').forEach(box => {
-            const key = box.dataset.question;
-            const dep = box.dataset.dependsOn;
-
-            let active =
-                !dep || get(dep) === box.dataset.dependsValue;
-
-            @if($isUsbC)
-                if (
-                    key === 'connector_type' ||
-                    key === 'voltage_rating_v'
-                ) {
-                    active =
-                        get('connector_present') === 'yes';
-                }
-
-                if (key === 'telecommunication_use') {
-                    active =
-                        get('connector_present') === 'yes'
-                        && get('voltage_rating_v') !== ''
-                        && Number(get('voltage_rating_v')) <= 1000;
-                }
-
-                if (key === 'core_diameter_mm') {
-                    active =
-                        get('insulation_material') === 'plastic';
-                }
-            @endif
-
-            @if($exportCase->product->slug === 'power-cable')
-                if (key === 'core_diameter_mm') {
-                    active =
-                        get('connector_present') === 'yes'
-                        && get('insulation_material') === 'plastic';
-                }
-            @endif
-
-            box.hidden = !active;
-
-            box.style.display =
-                active ? '' : 'none';
-
-            box.querySelectorAll(
-                'input,select,textarea'
-            ).forEach(input => {
-                input.disabled = !active;
-
-                if (input.dataset.detailFor) {
-                    input.required =
-                        active
-                        && get(input.dataset.detailFor) === 'yes';
-                } else {
-                    input.required =
-                        active
-                        && (
-                            input.dataset.baseRequired !== '0'
-                            || key === 'core_diameter_mm'
-                        );
-                }
-            });
-        });
-    }
-
-    form.addEventListener('change', refresh);
-    form.addEventListener('input', refresh);
-
-    refresh();
-})();
-</script>
-@endpush
-@endsection
+    </div>
+</x-app-layout>

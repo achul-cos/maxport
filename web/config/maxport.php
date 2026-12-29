@@ -1,64 +1,33 @@
 <?php
 
 return [
+    // Menu utama, dikelompokkan per judul. "roles" kosong = khusus eksportir.
     'nav' => [
         [
-            'label' => 'Dashboard',
-            'icon' => 'dashboard',
-            'route' => 'dashboard',
-            'pattern' => 'dashboard',
+            'heading' => null,
+            'items' => [
+                ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'dashboard', 'pattern' => 'dashboard'],
+                ['label' => 'Messages', 'icon' => 'mail', 'route' => 'messages.index', 'pattern' => 'messages.*', 'roles' => ['buyer', 'exporter']],
+            ],
         ],
         [
-            'label' => 'Product Identification',
-            'icon' => 'box',
-            'route' => 'products.create',
-            'pattern' => 'products.*',
+            'heading' => 'Products',
+            'items' => [
+                ['label' => 'My Products', 'icon' => 'box', 'route' => 'products.index', 'pattern' => 'products.*'],
+            ],
         ],
         [
-            'label' => 'Export Documents',
-            'icon' => 'file-check',
-            'route' => 'documents.index',
-            'pattern' => 'documents.*',
+            'heading' => 'Export',
+            'items' => [
+                ['label' => 'Export Documents', 'icon' => 'file-check', 'route' => 'documents.index', 'pattern' => 'documents.*'],
+            ],
         ],
         [
-            'label' => 'Document Screening',
-            'icon' => 'shield-check',
-            'route' => null,
-            'pattern' => 'screening.*',
-        ],
-        [
-            'label' => 'Classification History',
-            'icon' => 'history',
-            'route' => 'history.index',
-            'pattern' => 'history.*',
-        ],
-        [
-            'label' => 'My Products',
-            'icon' => 'truck',
-            'route' => 'listings.index',
-            'pattern' => 'listings.*',
-        ],
-        [
-            'label' => 'Product Catalog',
-            'icon' => 'search',
-            'route' => 'catalog.index',
-            'pattern' => 'catalog.*',
-            'roles' => ['buyer', 'exporter'],
-        ],
-        [
-            'label' => 'Messages',
-            'icon' => 'mail',
-            'route' => 'messages.index',
-            'pattern' => 'messages.*',
-            'roles' => ['buyer', 'exporter'],
-        ],
-        [
-            'label' => 'Settings',
-            'icon' => 'settings',
-            'route' => 'profile.edit',
-            'pattern' => 'profile.*',
-            'sidebar_only' => true,
-            'roles' => ['buyer', 'exporter'],
+            'heading' => 'Account',
+            'items' => [
+                ['label' => 'Business Profile', 'icon' => 'user', 'route' => 'business.edit', 'pattern' => 'business.*'],
+                ['label' => 'Settings', 'icon' => 'settings', 'route' => 'profile.edit', 'pattern' => 'profile.*', 'roles' => ['buyer', 'exporter']],
+            ],
         ],
     ],
 

@@ -24,7 +24,7 @@ class DocumentDefinitions
         'EXW' => 'EXW', 'FCA' => 'FCA', 'CPT' => 'CPT', 'CIP' => 'CIP', 'DAP' => 'DAP', 'DPU' => 'DPU',
         'DDP' => 'DDP', 'FAS' => 'FAS', 'FOB' => 'FOB', 'CFR' => 'CFR', 'CIF' => 'CIF',
     ];
-    // Values are the same codes Maya's Product Identification stores (packaging_type).
+    // Values are the same codes products store (packaging_type).
     public const PACKAGE_TYPES = [
         'karton' => 'Carton', 'palet' => 'Pallet', 'peti' => 'Crate', 'karung' => 'Sack / Bag', 'lainnya' => 'Other',
     ];

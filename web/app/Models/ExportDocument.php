@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A generated export document (draft). Owned by one user and linked to the
- * ProductExportCase it was created from. It stores its own copy of the data,
- * so editing a document never changes the product identification data.
+ * Product it was created from. It stores its own copy of the data,
+ * so editing a document never changes the product data.
  */
 class ExportDocument extends Model
 {
@@ -20,7 +20,7 @@ class ExportDocument extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
-        'user_id', 'product_export_case_id', 'document_type', 'document_number',
+        'user_id', 'product_id', 'document_type', 'document_number',
         'document_date', 'status', 'data', 'source_snapshot',
         'file_disk', 'file_path', 'file_format', 'file_size', 'revision', 'generated_at',
     ];
@@ -40,8 +40,8 @@ class ExportDocument extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function exportCase(): BelongsTo
+    public function product(): BelongsTo
     {
-        return $this->belongsTo(ProductExportCase::class, 'product_export_case_id');
+        return $this->belongsTo(Product::class);
     }
 }

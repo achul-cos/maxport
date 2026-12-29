@@ -1,15 +1,15 @@
 # API dan kontrak data
 
-## Payload internal Identifikasi Produk ke Dokumen
+## Payload internal Produk ke Dokumen
 
-`ExportDocumentPayload` membentuk payload di Laravel dari kasus produk milik pengguna. `DocumentController` memakainya untuk mengisi template. Kontrak ini saat ini berupa pemanggilan internal PHP.
+`ExportDocumentPayload` membentuk payload di Laravel dari produk dan profil usaha milik pengguna. `DocumentController` memakainya untuk mengisi template. Kontrak ini saat ini berupa pemanggilan internal PHP.
 
 | Bagian | Isi |
 | --- | --- |
-| `product_case_id` | ID kasus produk. |
+| `product_id` | ID produk. |
 | `product` | Nama, deskripsi, kategori, spesifikasi teknis, dan hasil klasifikasi. |
-| `exporter` | Informasi eksportir yang diisi pengguna. |
-| `shipment_and_transaction` | Kuantitas, satuan, informasi pembeli, dan rincian pengiriman atau transaksi yang tersedia. |
+| `exporter` | Profil usaha pengguna, atau kosong jika belum diisi. |
+| `packing_and_price` | Kuantitas (bilangan bulat), satuan, harga, mata uang, berat, dan kemasan. Tidak memuat data pembeli. |
 | `source` | Modul asal, mesin klasifikasi, dan hash aturan jika tersedia. |
 
 Contoh ringkas bagian hasil klasifikasi dalam payload.
@@ -31,7 +31,7 @@ Contoh ringkas bagian hasil klasifikasi dalam payload.
     "hs_reference": null
   },
   "source": {
-    "module": "product_identification",
+    "module": "products",
     "backend_engine": "usb_c_php_dataset",
     "backend_dataset_hash": "<sha256>"
   }

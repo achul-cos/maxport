@@ -54,7 +54,7 @@
                     {{ implode(', ', $completion['missing']) }}.</p>
             @endif
 
-            <a class="btn btn-secondary" href="{{ route('documents.types', $document->product_export_case_id) }}">Back to Document Center</a>
+            <a class="btn btn-secondary" href="{{ route('documents.types', $document->product_id) }}">Back to Document Center</a>
         </div>
     </aside>
 </div>

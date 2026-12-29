@@ -17,6 +17,7 @@ RUN apk add --no-cache \
         libpq \
         libjpeg-turbo \
         libpng \
+        libwebp \
         icu-libs \
         libzip \
     && apk add --no-cache --virtual .build-deps \
@@ -24,13 +25,15 @@ RUN apk add --no-cache \
         postgresql-dev \
         libjpeg-turbo-dev \
         libpng-dev \
+        libwebp-dev \
         icu-dev \
         libzip-dev \
-    && docker-php-ext-configure gd --with-jpeg \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" \
         pdo_mysql \
         pdo_pgsql \
         gd \
+        exif \
         bcmath \
         intl \
         zip \
@@ -80,7 +83,8 @@ memory_limit = 256M
 max_execution_time = 60
 
 upload_max_filesize = 20M
-post_max_size = 21M
+; Delapan gambar produk masing-masing 10 MB dalam satu unggahan.
+post_max_size = 85M
 
 expose_php = Off
 date.timezone = UTC
@@ -140,7 +144,7 @@ http {
     tcp_nodelay   on;
     server_tokens off;
 
-    client_max_body_size 20m;
+    client_max_body_size 85m;
     keepalive_timeout    30;
 
     gzip              on;
@@ -277,6 +281,9 @@ BUCKET_PHP
 COPY --chown=www-data:www-data web/ .
 COPY --from=vendor  --chown=www-data:www-data /app/vendor       ./vendor
 COPY --from=assets  --chown=www-data:www-data /app/public/build ./public/build
+
+# Nginx berjalan sebagai www-data dan menaruh unggahan serta respons besar di folder sementara ini.
+RUN chown -R www-data:www-data /var/lib/nginx
 
 # .env tidak ikut ke dalam image — konfigurasi disuntikkan lewat environment.
 RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \

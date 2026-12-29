@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Events\MessageSent;
 use App\Models\Conversation;
-use App\Models\Listing;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -37,12 +36,7 @@ class ConversationController extends Controller
     {
         abort_unless($exporter->isExporter(), 404);
 
-        return $this->open($request->user(), $exporter->id, null);
-    }
-
-    public function aboutListing(Request $request, Listing $listing): RedirectResponse
-    {
-        return $this->open($request->user(), $listing->user_id, $listing->id);
+        return $this->open($request->user(), $exporter->id);
     }
 
     public function show(Request $request, Conversation $conversation): View
@@ -55,7 +49,7 @@ class ConversationController extends Controller
 
         return view('messages.index', [
             'items' => $this->listItems($request->user()),
-            'conversation' => $conversation->load(['listing']),
+            'conversation' => $conversation->load(['product']),
             'partner' => $conversation->partnerOf($request->user()),
             'messages' => $messages,
         ]);
@@ -101,7 +95,7 @@ class ConversationController extends Controller
     private function listItems(User $me): array
     {
         return Conversation::for($me)
-            ->with(['buyer', 'exporter', 'listing', 'latestMessage'])
+            ->with(['buyer', 'exporter', 'product', 'latestMessage'])
             ->withCount(['messages as unread_count' => fn ($q) => $q->whereNull('read_at')->where('sender_id', '!=', $me->id)])
             // Ruang yang belum berisi pesan tidak muncul di kotak masuk eksportir.
             ->when($me->isExporter(), fn ($q) => $q->whereNotNull('last_message_at'))
@@ -115,7 +109,7 @@ class ConversationController extends Controller
                     'id' => $conversation->id,
                     'name' => $partner->name,
                     'initials' => $this->initials($partner->name),
-                    'product' => $conversation->listing?->name,
+                    'product' => $conversation->product?->name,
                     'preview' => $conversation->latestMessage?->body ?? '',
                     'time' => ($conversation->last_message_at ?? $conversation->created_at)->toIso8601String(),
                     'unread' => (int) $conversation->unread_count,
@@ -131,16 +125,12 @@ class ConversationController extends Controller
             ->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('') ?: '?';
     }
 
-    /** Satu ruang per pasangan buyer-eksportir; produk yang dibahas menjadi konteks terbarunya. */
-    private function open(User $buyer, int $exporterId, ?int $listingId): RedirectResponse
+    /** Satu ruang per pasangan buyer-eksportir. */
+    private function open(User $buyer, int $exporterId): RedirectResponse
     {
         $pair = ['buyer_id' => $buyer->id, 'exporter_id' => $exporterId];
 
         $conversation = Conversation::where($pair)->first() ?? Conversation::createOrFirst($pair);
-
-        if ($listingId !== null && (int) $conversation->listing_id !== $listingId) {
-            $conversation->update(['listing_id' => $listingId]);
-        }
 
         return redirect()->route('messages.show', $conversation);
     }

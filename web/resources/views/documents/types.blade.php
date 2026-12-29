@@ -6,19 +6,24 @@
 
 @section('content')
 @php
-    $product = $payload['product'] ?? [];
+    $goods = $payload['product'] ?? [];
     $exporter = $payload['exporter'] ?? [];
-    $shipment = $payload['shipment_and_transaction'] ?? [];
-    $hs = $product['hs_code_8'] ?? ($product['hs_code_8_candidate'] ?? null);
-    $buyer = empty($shipment['buyer_unknown']) ? ($shipment['buyer_name'] ?? null) : null;
+    $hs = $goods['hs_code_8'] ?? ($goods['hs_code_8_candidate'] ?? null);
 @endphp
+
+@unless($profileComplete)
+    <div class="warning">
+        Your business profile is incomplete, so the exporter section cannot be filled in automatically.
+        <a class="link" href="{{ route('business.edit') }}">Complete your business profile</a>
+    </div>
+@endunless
 
 <div class="card">
     <div class="summary-head">
         <div>
             <div class="k">Selected export product</div>
-            <h2>{{ $exportCase->product_name }}</h2>
-            <p class="sub">{{ $exportCase->product_description }}</p>
+            <h2>{{ $product->name }}</h2>
+            <p class="sub">{{ $product->description }}</p>
             <div>
                 @if($hs)
                     <span class="chip chip-info">HS {{ $hs }}</span>
@@ -32,7 +37,7 @@
             <div class="k">Exporter</div>
             <p><strong>{{ $exporter['business_name'] ?? '-' }}</strong></p>
             <div class="k">Buyer</div>
-            <p>{{ $buyer ?: 'Not available (enter it in the document)' }}</p>
+            <p>Entered in each document</p>
             <div class="k">Destination</div>
             <p>Singapore</p>
         </div>
@@ -79,9 +84,9 @@
                         <a class="btn btn-primary" href="{{ $latest->status === 'generated' ? route('documents.show', $latest->id) : route('documents.edit', $latest->id) }}">
                             {{ $latest->status === 'generated' ? 'Open' : 'Continue' }}
                         </a>
-                        <a href="{{ route('documents.create', [$exportCase->id, $key]) }}">New</a>
+                        <a href="{{ route('documents.create', [$product->id, $key]) }}">New</a>
                     @else
-                        <a class="btn btn-primary" href="{{ route('documents.create', [$exportCase->id, $key]) }}">Create</a>
+                        <a class="btn btn-primary" href="{{ route('documents.create', [$product->id, $key]) }}">Create</a>
                     @endif
                 @endif
             </div>

@@ -33,7 +33,7 @@ class DocumentShippingInstructionTest extends DocumentTestCase
         return ExportDocument::where('document_type', 'shipping_instruction')->firstOrFail();
     }
 
-    public function test_form_is_prefilled_from_exporter_buyer_and_product_data(): void
+    public function test_form_is_prefilled_from_exporter_and_product_data(): void
     {
         $case = $this->makeCase();
 
@@ -41,23 +41,17 @@ class DocumentShippingInstructionTest extends DocumentTestCase
             ->assertOk()
             ->assertSee('CV Batam Sejahtera')
             ->assertSee('export@batam.example / +62 812 0000 0000')
-            ->assertSee('Marina Trading Pte Ltd')
             ->assertSee('Electric Kettle - Portable electric kettle for heating water.')
             ->assertSee('value="280"', false)
             ->assertSee('has not been verified');
     }
 
-    public function test_unknown_buyer_leaves_the_consignee_empty(): void
+    public function test_consignee_is_never_taken_from_the_product(): void
     {
-        $case = $this->makeCase(null, ['shipment_information' => [
-            'quantity' => 5, 'quantity_unit' => 'PCS', 'unit_price' => 1, 'currency' => 'USD',
-            'gross_weight_kg' => 10, 'packaging_type' => 'karton',
-            'buyer_unknown' => true, 'buyer_name' => null, 'buyer_address' => null,
-            'incoterm' => 'FOB', 'incoterm_place' => 'Batam', 'payment_method' => 'TT',
-        ]]);
+        $case = $this->makeCase();
 
         $this->actingAs($this->user)->get(route('documents.create', [$case->id, 'shipping_instruction']))
-            ->assertOk()->assertDontSee('Marina Trading')->assertSee('name="consignee_name"', false);
+            ->assertOk()->assertViewHas('values', fn (array $values) => $values['consignee_name'] === '' && $values['consignee_address'] === '');
     }
 
     public function test_ports_cargo_and_parties_are_required_to_generate(): void
