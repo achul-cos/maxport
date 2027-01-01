@@ -20,6 +20,7 @@ Membantu eksportir Indonesia mengubah spesifikasi produk menjadi kandidat HS Cod
 | Template Commercial Invoice | Tersedia dengan pengisian awal, simpan draft, preview, dan unduhan DOCX setelah validasi. |
 | Daftar persyaratan ekspor berdasarkan HS Code | Direncanakan sebagai katalog yang dikurasi dari sumber rujukan. Integrasi pemerintah belum tersedia. |
 | OCR gambar dokumen | Tersedia melalui FastAPI internal. |
-| Unggah dari Laravel dan pemeriksaan terhadap spesifikasi produk | Direncanakan. |
+| Unggah dokumen dari Laravel dan pemeriksaan Commercial Invoice | Tersedia. Memeriksa kelengkapan, kewajaran nilai, perhitungan, dan kecocokan dengan invoice yang dibuat di MAXPORT. |
+| Pemeriksaan terhadap spesifikasi teknis produk dan jenis dokumen lain | Direncanakan. |
 
 Katalog persyaratan nantinya menyimpan sumber, tanggal pengecekan, dan kondisi seperti negara tujuan. Status ketersediaan data harus terlihat agar pengguna bisa membedakan persyaratan yang belum diketahui dari hasil pengecekan yang sudah selesai.

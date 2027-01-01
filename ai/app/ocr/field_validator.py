@@ -178,7 +178,7 @@ class FieldValidator:
         """
         Validate an HS code format.
 
-        Valid formats: 4-10 digits, optionally separated by dots.
+        Valid formats: 4, 6, 8 or 10 digits, optionally separated by dots.
         Example: 8471.30.0100, 847130, 8471.30
 
         Returns:
@@ -191,8 +191,8 @@ class FieldValidator:
         if not digits.isdigit():
             return f"HS code '{code}' contains non-numeric characters."
 
-        if len(digits) < 4 or len(digits) > 10:
-            return f"HS code '{code}' has {len(digits)} digits (expected 4-10)."
+        if len(digits) not in (4, 6, 8, 10):
+            return f"HS code '{code}' has {len(digits)} digits (expected 4, 6, 8 or 10)."
 
         # First two digits must be a valid HS chapter (01-99)
         chapter = int(digits[:2])

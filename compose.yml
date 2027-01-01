@@ -22,6 +22,7 @@ x-laravel: &laravel
     REVERB_HOST: 127.0.0.1
     REVERB_PORT: "8081"
     REVERB_SCHEME: http
+    AI_API_URL: http://ai:8000
   volumes:
     - storage_app:/app/storage/app
   networks:
@@ -142,6 +143,8 @@ services:
   ai:
     build: ./ai
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:8001:8000"
     networks:
       - maxport
     healthcheck:

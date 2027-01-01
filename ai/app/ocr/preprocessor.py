@@ -26,12 +26,14 @@ class ImagePreprocessor:
         binarize: bool = True,
         deskew: bool = True,
         enhance_contrast: bool = True,
+        scale_factor: float = 1.0,
     ):
         self.target_dpi = target_dpi
         self.denoise_strength = denoise_strength
         self.binarize = binarize
         self.deskew = deskew
         self.enhance_contrast = enhance_contrast
+        self.scale_factor = scale_factor
 
     def preprocess(self, image_path: str) -> np.ndarray:
         """
@@ -51,18 +53,28 @@ class ImagePreprocessor:
         # Convert to grayscale
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
-        # Step 1: Denoise
+        # Step 1: Upscale small documents for OCR
+        if self.scale_factor != 1.0:
+            gray = cv2.resize(
+                gray,
+                None,
+                fx=self.scale_factor,
+                fy=self.scale_factor,
+                interpolation=cv2.INTER_CUBIC,
+            )
+
+        # Step 2: Denoise
         gray = self._denoise(gray)
 
-        # Step 2: Deskew
+        # Step 3: Deskew
         if self.deskew:
             gray = self._deskew(gray)
 
-        # Step 3: Contrast enhancement
+        # Step 4: Contrast enhancement
         if self.enhance_contrast:
             gray = self._enhance_contrast(gray)
 
-        # Step 4: Binarization
+        # Step 5: Binarization
         if self.binarize:
             gray = self._binarize(gray)
 
@@ -70,19 +82,25 @@ class ImagePreprocessor:
 
     def _denoise(self, image: np.ndarray) -> np.ndarray:
         """Apply non-local means denoising."""
+        if self.denoise_strength <= 0:
+            return image
         logger.debug("Applying denoising (strength=%d)", self.denoise_strength)
         return cv2.fastNlMeansDenoising(image, h=self.denoise_strength)
 
     def _deskew(self, image: np.ndarray) -> np.ndarray:
         """Detect and correct document skew angle."""
-        _, foreground = cv2.threshold(image, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
-        coords = cv2.findNonZero(foreground)
-        if coords is None or len(coords) < 10:
+        coords = np.column_stack(np.where(image > 0))
+        if len(coords) < 10:
+            logger.debug("Not enough points for deskew, skipping")
             return image
 
         angle = cv2.minAreaRect(coords)[-1]
-        # Normalize both OpenCV angle conventions and keep upright pages upright.
-        angle = (angle + 45) % 90 - 45
+
+        # Normalize angle
+        if angle < -45:
+            angle = -(90 + angle)
+        else:
+            angle = -angle
 
         if abs(angle) < 0.5:
             logger.debug("Skew angle %.2f is negligible, skipping rotation", angle)

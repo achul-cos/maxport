@@ -25,6 +25,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/products/{caseId}/processing', [ProductScreeningController::class, 'processing'])->name('products.processing');
         Route::post('/products/{caseId}/classify', [ProductScreeningController::class, 'classify'])->name('products.classify');
         Route::get('/products/{caseId}/result', [ProductScreeningController::class, 'result'])->name('products.result');
+
+        // Fitur screenings
+        Route::get('/screenings', [ProductScreeningController::class, 'screenings'])->name('screenings.index');
+        Route::get('/screenings/upload', [ProductScreeningController::class, 'screeningUpload'])->name('screenings.upload');
+        Route::post('/screenings/upload', [ProductScreeningController::class, 'startScreening'])->name('screenings.upload.start');
+        Route::get('/screenings/processing', [ProductScreeningController::class, 'screeningProcessing'])->name('screenings.processing');
+        Route::get('/screenings/validation', [ProductScreeningController::class, 'screeningValidation'])->name('screenings.validation');
+
         Route::get('/history', [ProductScreeningController::class, 'history'])->name('history.index');
 
         // Export Documents (Generate Document module)

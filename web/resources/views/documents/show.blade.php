@@ -44,6 +44,7 @@
 
             @if($document->status === 'generated')
                 <a class="btn btn-primary" href="{{ route('documents.download', $document->id) }}">Download DOCX</a>
+                <a class="btn btn-secondary" href="{{ route('screenings.upload', ['document' => $document->id]) }}">Check Filled Document</a>
             @elseif($completion['complete'])
                 <form method="post" action="{{ route('documents.generate', $document->id) }}">
                     @csrf

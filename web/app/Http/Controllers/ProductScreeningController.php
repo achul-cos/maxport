@@ -2,17 +2,25 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Compliance\UsbCHsDataset;
-use App\Models\ProductExportCase;
-use App\Services\Products\AvailableProductCatalog;
-use App\Services\Products\ProductTechnicalEligibility;
-use App\Services\Products\UsbCBackendIntegration;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+
+use App\Services\Compliance\UsbCHsDataset;
+use App\Models\ExportDocument;
+use App\Models\ProductExportCase;
+use App\Services\Documents\DocumentDefinitions;
+use App\Services\Documents\DocumentPrefiller;
+use App\Services\Documents\InvoiceReviewer;
+use App\Services\Products\AvailableProductCatalog;
+use App\Services\Products\ProductTechnicalEligibility;
+use App\Services\Products\UsbCBackendIntegration;
 
 class ProductScreeningController extends Controller
 {
@@ -747,6 +755,256 @@ class ProductScreeningController extends Controller
             'products.result',
             compact('exportCase')
         );
+    }
+
+    /** Shows the latest screening of this login session; results are not stored yet. */
+    public function screenings(Request $request, InvoiceReviewer $reviewer, DocumentPrefiller $prefiller): View
+    {
+        $document = $this->screenedInvoice($request);
+        $reviews = collect($this->screeningReviews($request, $reviewer, $document));
+        $statuses = $reviews->flatMap(fn (array $review) => array_column($review['checks'] ?? [], 'status'));
+
+        return view('screenings.index', [
+            'selectedProduct' => $document === null ? null : [
+                'name' => ($document->data['product_name'] ?? null) ?: $document->exportCase?->product_name,
+                'description' => $document->data['product_description'] ?? '',
+                'hsCode' => $document->data['hs_code'] ?? '',
+                'hsUnverified' => $prefiller->hsIsUnverified($document->source_snapshot ?? []),
+                'exporter' => $document->data['exporter_name'] ?? '',
+                'buyer' => $document->data['buyer_name'] ?? '',
+            ],
+            'stats' => [
+                'submitted' => $reviews->count(),
+                'successful' => $reviews->where('read', true)->count(),
+                'attention' => $reviews->filter(fn (array $review) => ! $review['read']
+                    || array_diff(array_column($review['checks'] ?? [], 'status'), ['passed']) !== [])->count(),
+                'status' => match (true) {
+                    $reviews->isEmpty() => 'Not Started',
+                    $statuses->contains('failed') => 'Needs Correction',
+                    $statuses->contains('review') => 'Needs Review',
+                    $reviews->contains('checks', null) => 'Not Fully Checked',
+                    default => 'Passed',
+                },
+            ],
+            'workflow' => [
+                [
+                    'step' => 1,
+                    'title' => 'Document upload',
+                    'description' => 'Upload export documents (PDF, DOCX, JPG, PNG, WebP).',
+                ],
+                [
+                    'step' => 2,
+                    'title' => 'OCR extraction',
+                    'description' => 'Read text and identify document fields.',
+                ],
+                [
+                    'step' => 3,
+                    'title' => 'Rule-based validation',
+                    'description' => 'Check completeness, calculations and differences with your MAXPORT invoice.',
+                ],
+                [
+                    'step' => 4,
+                    'title' => 'Review findings',
+                    'description' => 'See what to correct, why, and how.',
+                ],
+            ],
+        ]);
+    }
+
+    public function screeningUpload(Request $request): View
+    {
+        // Set by "Check Filled Document". Otherwise the invoice is found by its number after OCR.
+        $documentId = $request->query('document');
+
+        return view('screenings.upload', [
+            'selectedDocumentId' => is_string($documentId)
+                ? ($this->screenableInvoices($request)->find($documentId)?->id ?? '')
+                : '',
+        ]);
+    }
+
+    /** Finds the user's MAXPORT invoice that has the same number as an uploaded invoice. */
+    private function matchInvoice(Request $request, array $results): ?string
+    {
+        foreach ($results as $result) {
+            $number = $result['fields']['invoice_number'] ?? null;
+            if (($result['document_type'] ?? null) !== DocumentDefinitions::COMMERCIAL_INVOICE
+                || ! is_string($number) || trim($number) === '') {
+                continue;
+            }
+
+            $document = $this->screenableInvoices($request)
+                ->where('document_number', trim($number))
+                ->latest('generated_at')
+                ->first();
+            if ($document) {
+                return $document->id;
+            }
+        }
+
+        return null;
+    }
+
+    /** The user's own Commercial Invoices that have been generated at least once. */
+    private function screenableInvoices(Request $request)
+    {
+        return ExportDocument::where('user_id', $request->user()->id)
+            ->where('document_type', DocumentDefinitions::COMMERCIAL_INVOICE)
+            ->whereNotNull('generated_at');
+    }
+
+    public function screeningProcessing(Request $request): View|RedirectResponse
+    {
+        $results = $request->session()->get('screening_results');
+
+        if (! is_array($results) || count($results) === 0) {
+            return redirect()->route('screenings.upload');
+        }
+
+        return view('screenings.processing', [
+            'results' => $results,
+            'filenames' => $request->session()->get('screening_filenames', []),
+        ]);
+    }
+
+    public function screeningValidation(Request $request, InvoiceReviewer $reviewer): View|RedirectResponse
+    {
+        $document = $this->screenedInvoice($request);
+        $reviews = $this->screeningReviews($request, $reviewer, $document);
+
+        if ($reviews === []) {
+            return redirect()->route('screenings.upload');
+        }
+
+        return view('screenings.validation', [
+            'reviews' => $reviews,
+            'document' => $document,
+        ]);
+    }
+
+    /** The MAXPORT invoice chosen for the latest screening, if any. */
+    private function screenedInvoice(Request $request): ?ExportDocument
+    {
+        $documentId = $request->session()->get('screening_document_id');
+
+        return $documentId
+            ? $this->screenableInvoices($request)->with('exportCase')->find($documentId)
+            : null;
+    }
+
+    /**
+     * Checks the latest OCR results. Runs on every visit, so edits to the invoice in
+     * MAXPORT count immediately.
+     *
+     * @return array<int, array{filename:string,type:string,read:bool,checks:?array}>
+     */
+    private function screeningReviews(Request $request, InvoiceReviewer $reviewer, ?ExportDocument $document): array
+    {
+        $results = $request->session()->get('screening_results');
+        $filenames = $request->session()->get('screening_filenames', []);
+        $reviews = [];
+
+        foreach (is_array($results) ? array_values($results) : [] as $index => $result) {
+            $filename = $filenames[$index] ?? basename((string) ($result['source_file'] ?? 'Document'));
+            $type = $result['document_type'] ?? 'unknown';
+            $fields = is_array($result['fields'] ?? null) ? $result['fields'] : [];
+
+            $reviews[] = [
+                'filename' => $filename,
+                'type' => $type,
+                'read' => $fields !== [] || trim((string) ($result['raw_text'] ?? '')) !== '',
+                'checks' => $type === DocumentDefinitions::COMMERCIAL_INVOICE
+                    ? $reviewer->review($fields, $document, strtolower(pathinfo($filename, PATHINFO_EXTENSION)) === 'docx')
+                    : null,
+            ];
+        }
+
+        return $reviews;
+    }
+
+    public function startScreening(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'files' => ['required', 'array', 'min:1', 'max:10'],
+            'files.*' => ['required', 'file', 'mimes:pdf,docx,jpg,jpeg,png,webp', 'max:20480'],
+            'document_id' => ['nullable', 'uuid'],
+        ]);
+
+        $documentId = $validated['document_id'] ?? null;
+        if ($documentId && ! $this->screenableInvoices($request)->whereKey($documentId)->exists()) {
+            throw ValidationException::withMessages([
+                'document_id' => 'The selected invoice is not available. Choose another invoice.',
+            ]);
+        }
+
+        $configuredUrl = rtrim((string) config('services.ai.url', 'http://ai:8000'), '/');
+        $candidateUrls = array_values(array_unique([
+            $configuredUrl,
+            'http://127.0.0.1:8001',
+        ]));
+
+        $response = null;
+        foreach ($candidateUrls as $baseUrl) {
+            try {
+                $ocrRequest = Http::timeout(300)
+                    ->acceptJson()
+                    ->asMultipart();
+
+                foreach ($validated['files'] as $file) {
+                    $ocrRequest->attach(
+                        'files',
+                        (string) file_get_contents($file->getRealPath()),
+                        $file->getClientOriginalName(),
+                    );
+                }
+
+                $response = $ocrRequest->post(
+                    $baseUrl.'/ocr/extract/batch',
+                    [],
+                );
+                break;
+            } catch (ConnectionException $exception) {
+                continue;
+            }
+        }
+
+        if (! $response) {
+            return response()->json([
+                'message' => 'OCR service is unavailable.',
+                'details' => 'Start the FastAPI OCR service locally with: cd ai && python -m uvicorn app.main:app --host 127.0.0.1 --port 8001. Docker is not required.',
+            ], 503);
+        }
+
+        if (! $response->successful()) {
+            return response()->json([
+                'message' => 'Document OCR could not process the uploaded files.',
+                'details' => $response->json('detail') ?? $response->body(),
+            ], $response->status());
+        }
+
+        $results = $response->json();
+
+        if (! is_array($results)) {
+            return response()->json([
+                'message' => 'OCR service returned an invalid response.',
+                'details' => 'The OCR response did not contain a valid result list.',
+            ], 502);
+        }
+
+        $request->session()->put('screening_results', $results);
+        $request->session()->put('screening_document_id', $documentId ?? $this->matchInvoice($request, $results));
+        $request->session()->put(
+            'screening_filenames',
+            collect($validated['files'])
+                ->map(fn ($file) => $file->getClientOriginalName())
+                ->all()
+        );
+
+        return response()->json([
+            'message' => 'Document screening OCR completed.',
+            'results' => $results,
+            'redirect' => route('screenings.processing'),
+        ]);
     }
 
     public function history(Request $request): View

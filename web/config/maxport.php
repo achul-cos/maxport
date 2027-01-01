@@ -23,8 +23,8 @@ return [
         [
             'label' => 'Document Screening',
             'icon' => 'shield-check',
-            'route' => null,
-            'pattern' => 'screening.*',
+            'route' => 'screenings.index',
+            'pattern' => 'screenings.*',
         ],
         [
             'label' => 'Classification History',

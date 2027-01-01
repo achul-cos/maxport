@@ -26,10 +26,15 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 
+/node_modules
+/vendor
+
 # FastAPI
 /ai/**/.venv/
 /ai/**/__pycache__/
 /ai/**/*.pyc
+
+/.venv
 
 # Laravel database and runtime files
 /web/database/**/*.sqlite*

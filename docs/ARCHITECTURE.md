@@ -18,6 +18,6 @@ Sumber rujukan dan contoh evaluasi dari prototipe USB-C ikut dipindahkan ke seed
 
 ## Dokumen dan reviewer
 
-Laravel memakai hasil identifikasi untuk menyiapkan Commercial Invoice. Service `ai` menyediakan OCR di `http://ai:8000` pada network `maxport` yang juga dipakai Laravel. Port service OCR hanya tersedia di network Docker. Pipeline mengolah gambar, mengenali jenis dokumen, mengekstrak kolom, dan memeriksa sebagian format kolom. Integrasi unggah dari Laravel dan pembandingan terhadap spesifikasi produk masih direncanakan.
+Laravel memakai hasil identifikasi untuk menyiapkan Commercial Invoice. Service `ai` menyediakan OCR di `http://ai:8000` pada network `maxport` yang juga dipakai Laravel. Port service OCR hanya tersedia di network Docker. Pipeline mengolah gambar, mengenali jenis dokumen, mengekstrak kolom, dan memeriksa sebagian format kolom. Laravel mengirim dokumen unggahan ke service ini, lalu `InvoiceReviewer` memeriksa hasil Commercial Invoice dengan aturan tetap dan membandingkannya dengan `ExportDocument` milik pengguna. Hasil OCR disimpan di session. Pembandingan terhadap spesifikasi teknis produk masih direncanakan.
 
 `web/Dockerfile` membangun image dan memuat konfigurasi Nginx, PHP-FPM, dan Supervisor. `compose.yml` menentukan perintah startup untuk setup, web, dan worker. `compose.prod.yml` menambahkan konfigurasi produksi dan ingress Caddy. Workflow GitHub saat ini menjalankan pemeriksaan CI. Rancangan deployment otomatis dari `main` menyusul.

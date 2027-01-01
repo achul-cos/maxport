@@ -29,6 +29,8 @@ class OCRPipeline:
         lang: str = "eng",
         rules_path: Optional[str] = None,
         validate: bool = True,
+        psm: int = 3,
+        preprocessor: Optional[ImagePreprocessor] = None,
     ):
         """
         Initialize the OCR pipeline.
@@ -37,12 +39,14 @@ class OCRPipeline:
             lang: Tesseract language code (eng, rus, aze, or combined like eng+rus+aze).
             rules_path: Path to extraction_rules.yaml. Uses default if None.
             validate: Whether to run field validation on extracted data.
+            psm: Tesseract page segmentation mode.
+            preprocessor: Optional custom image preprocessing pipeline.
         """
         self.lang = lang
         self.validate = validate
 
-        self.preprocessor = ImagePreprocessor()
-        self.extractor = TextExtractor(lang=lang)
+        self.preprocessor = preprocessor or ImagePreprocessor()
+        self.extractor = TextExtractor(lang=lang, psm=psm)
         self.classifier = DocumentClassifier(rules_path=rules_path)
         self.parser = DocumentFieldParser(rules_path=rules_path)
         self.validator = FieldValidator()

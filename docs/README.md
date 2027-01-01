@@ -26,6 +26,15 @@ Laravel tersedia di `http://localhost:8080`. Service `setup` menyiapkan bucket R
 
 Untuk menjalankan PHP langsung, atur `APP_KEY` dan pengaturan koneksi PostgreSQL sebagai variabel environment proses, lalu jalankan `composer setup` dari `web/`. Untuk menjalankan OCR saja, gunakan `docker compose --env-file .env.example up -d --build ai` dari root. Untuk pengembangan langsung dari `ai/`, pasang `requirements.txt` dan Tesseract beserta data bahasa Inggris dan Indonesia, lalu jalankan `uvicorn app.main:app --reload`.
 
+Untuk menjalankan OCR tanpa Docker, buka terminal di folder `ai/`, pasang dependency Python dan Tesseract, lalu jalankan:
+
+```powershell
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8001
+```
+
+Pada `web/.env`, gunakan `AI_API_URL=http://127.0.0.1:8001`. Pastikan endpoint aktif dengan membuka `http://127.0.0.1:8001/ocr/health`.
+
 ## Integrasi berkelanjutan
 
 Workflow MAXPORT saat ini membangun stack lokal dan memeriksa Laravel serta seeder HS. Deployment produksi otomatis setelah push ke `main` akan ditambahkan melalui GitHub Actions.
